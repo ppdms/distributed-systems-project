@@ -34,7 +34,7 @@ The project is organized into several modules:
 ## Getting Started
 1. **Clone the repository**:
    ```
-   git clone <repository-url>
+   git clone https://github.com/Thanos-png/food-delivery-system.git
    ```
 2. **Build the backend**:
    Navigate to the `backend` directory and run:

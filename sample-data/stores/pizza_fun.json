@@ -1,0 +1,35 @@
+{
+  "StoreName": "Pizza Fun",
+  "Latitude": 37.9932963,
+  "Longitude": 23.733413,
+  "FoodCategory": "pizzeria",
+  "Stars": 4,
+  "NoOfVotes": 25,
+  "StoreLogo": "/sample-data/stores/images/pizza_fun_logo.png",
+  "Products": [
+    {
+      "ProductName": "Margherita",
+      "ProductType": "pizza",
+      "Available Amount": 300,
+      "Price": 8.5
+    },
+    {
+      "ProductName": "Pepperoni",
+      "ProductType": "pizza",
+      "Available Amount": 200,
+      "Price": 10.0
+    },
+    {
+      "ProductName": "Vegetarian",
+      "ProductType": "pizza",
+      "Available Amount": 150,
+      "Price": 9.0
+    },
+    {
+      "ProductName": "Cheese Burst",
+      "ProductType": "pizza",
+      "Available Amount": 100,
+      "Price": 11.0
+    }
+  ]
+}

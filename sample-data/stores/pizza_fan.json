@@ -1,11 +1,11 @@
 {
-  "StoreName": "Pizza Fun",
+  "StoreName": "Pizza Fan",
   "Latitude": 37.9932963,
   "Longitude": 23.733413,
   "FoodCategory": "pizzeria",
   "Stars": 4,
   "NoOfVotes": 25,
-  "StoreLogo": "/sample-data/stores/images/pizza_fun_logo.png",
+  "StoreLogo": "/sample-data/stores/images/pizza_fan_logo.png",
   "Products": [
     {
       "ProductName": "Margherita",

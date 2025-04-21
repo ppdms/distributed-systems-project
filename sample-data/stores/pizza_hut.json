@@ -1,11 +1,11 @@
 {
-  "StoreName": "Pizza Hat",
+  "StoreName": "Pizza Hut",
   "Latitude": 37.9932963,
   "Longitude": 23.733413,
   "FoodCategory": "pizzeria",
   "Stars": 4,
   "NoOfVotes": 20,
-  "StoreLogo": "/sample-data/stores/images/pizza_hat_logo.png",
+  "StoreLogo": "/sample-data/stores/images/pizza_hut_logo.png",
   "Products": [
     {
       "ProductName": "Pepperoni Pizza",

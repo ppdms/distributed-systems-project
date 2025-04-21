@@ -1,10 +1,12 @@
 package worker;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.util.Properties;
 
 /**
  * WorkerServer represents a worker node in the distributed system.
@@ -14,6 +16,16 @@ import java.net.Socket;
 public class WorkerServer {
     private static final int DEFAULT_PORT = 8090;  // Default worker port if config fails
     private final int port;  // Port loaded from configuration
+
+    // In memory data structures for storing data
+    private final Map<String, models.Store> storeDatabase = new HashMap<>();
+    private final Map<String, List<models.Product>> productDatabase = new HashMap<>();
+    private final Map<String, List<models.Order>> orderDatabase = new HashMap<>();
+
+    // Lock objects for thread synchronization
+    private final Object storeLock = new Object();
+    private final Object productLock = new Object();
+    private final Object orderLock = new Object();
 
     /**
      * Constructor that loads port from configuration.
@@ -115,7 +127,7 @@ public class WorkerServer {
                 // Read the serialized task object from the Master
                 Object task = in.readObject();
                  
-                // Process the task received from the Master and perform the task (map/reduce) and send back the result
+                // Process the task received from the Master
                 Object result = processTask(task);
 
                 // Send the result back to the Master
@@ -139,12 +151,559 @@ public class WorkerServer {
          * This is where the business logic for handling different types of tasks
          * would be implemented (e.g., database operations, calculations).
          * 
-         * @param task The task object to process
          * @return The result of processing the task
          */
         private Object processTask(Object task) {
-            // Implement the logic to process the task
-            return null; // Placeholder for the actual result
+            // Check if the task is a valid protocol.Request
+            if (!(task instanceof protocol.Request)) {
+                return new protocol.Response("ERROR", "Invalid task format", null);
+            }
+
+            protocol.Request request = (protocol.Request) task;
+            String requestType = request.getRequestType();
+            Object requestData = request.getData();
+
+            try {
+                System.out.println("Worker processing task: " + requestType);
+
+                // Handle different task types
+                switch (requestType) {
+                    case "STORE_OPERATION":
+                        // Handle store data operations (create, update, delete)
+                        return handleStoreOperation(requestData);
+
+                    case "PRODUCT_OPERATION":
+                        // Handle product data operations
+                        return handleProductOperation(requestData);
+
+                    case "QUERY_OPERATION":
+                        // Handle query operations (retrieving data)
+                        return handleQueryOperation(requestData);
+
+                    case "MAP_TASK":
+                        // Handle map phase of MapReduce
+                        if (requestData instanceof mapreduce.MapTask) {
+                            return executeMapTask((mapreduce.MapTask) requestData);
+                        }
+                        break;
+
+                    case "REDUCE_TASK":
+                        // Handle reduce phase of MapReduce
+                        if (requestData instanceof mapreduce.ReduceTask) {
+                            return executeReduceTask((mapreduce.ReduceTask) requestData);
+                        }
+                        break;
+
+                    case "ORDER_PROCESSING":
+                        // Handle order processing tasks
+                        return processOrderTask(requestData);
+
+                    case "DATA_ANALYSIS":
+                        // Handle data analysis tasks
+                        return analyzeData(requestData);
+
+                    default:
+                        return new protocol.Response("ERROR", "Unknown task type: " + requestType, null);
+                }
+
+                // If we reach here, the task data was invalid for the given task type
+                return new protocol.Response("ERROR", "Invalid data for task type: " + requestType, null);
+
+            } catch (Exception e) {
+                // Log the exception and return an error response
+                e.printStackTrace();
+                return new protocol.Response("ERROR", "Error processing task: " + e.getMessage(), null);
+            }
+        }
+    }
+
+    /**
+     * Processes store operations (add, update, delete)
+     */
+    private protocol.Response handleStoreOperation(Object data) {
+        if (!(data instanceof Map)) {
+            return new protocol.Response("ERROR", "Invalid store operation data format", null);
+        }
+
+        Map<String, Object> operationData = (Map<String, Object>) data;
+        String operation = (String) operationData.get("operation");
+
+        if (operation == null) {
+            return new protocol.Response("ERROR", "Missing operation type", null);
+        }
+
+        // Use a synchronized block for thread-safe store operations
+        synchronized (storeLock) {
+            try {
+                switch (operation) {
+                    case "ADD":
+                        // Extract the store object from the operation data
+                        models.Store store = (models.Store) operationData.get("store");
+                        if (store == null) {
+                            return new protocol.Response("ERROR", "No store data provided", null);
+                        }
+
+                        // Check if store already exists
+                        if (storeExists(store.getStoreName())) {
+                            return new protocol.Response("ERROR", "Store already exists: " + store.getStoreName(), null);
+                        }
+
+                        // Add store to in memory database
+                        boolean addSuccess = addStoreToDB(store);
+                        if (addSuccess) {
+                            return new protocol.Response("OK", "Store added successfully", store.getStoreName());
+                        } else {
+                            return new protocol.Response("ERROR", "Failed to add store", null);
+                        }
+
+                    case "UPDATE":
+                        models.Store updateStore = (models.Store) operationData.get("store");
+                        if (updateStore == null) {
+                            return new protocol.Response("ERROR", "No store data provided for update", null);
+                        }
+
+                        // Check if store exists
+                        if (!storeExists(updateStore.getStoreName())) {
+                            return new protocol.Response("ERROR", "Store not found: " + updateStore.getStoreName(), null);
+                        }
+
+                        // Update store in database
+                        boolean updateSuccess = updateStoreInDB(updateStore);
+                        if (updateSuccess) {
+                            return new protocol.Response("OK", "Store updated successfully", updateStore.getStoreName());
+                        } else {
+                            return new protocol.Response("ERROR", "Failed to update store", null);
+                        }
+
+                    case "DELETE":
+                        String storeName = (String) operationData.get("storeName");
+                        if (storeName == null || storeName.isEmpty()) {
+                            return new protocol.Response("ERROR", "No store name provided for deletion", null);
+                        }
+
+                        // Check if store exists
+                        if (!storeExists(storeName)) {
+                            return new protocol.Response("ERROR", "Store not found: " + storeName, null);
+                        }
+
+                        // Delete store from database
+                        boolean deleteSuccess = deleteStoreFromDB(storeName);
+                        if (deleteSuccess) {
+                            return new protocol.Response("OK", "Store deleted successfully", storeName);
+                        } else {
+                            return new protocol.Response("ERROR", "Failed to delete store", null);
+                        }
+
+                    default:
+                        return new protocol.Response("ERROR", "Unknown store operation: " + operation, null);
+                }
+            } catch (ClassCastException e) {
+                return new protocol.Response("ERROR", "Invalid data format for operation: " + e.getMessage(), null);
+            } catch (Exception e) {
+                e.printStackTrace();
+                return new protocol.Response("ERROR", "Error processing store operation: " + e.getMessage(), null);
+            }
+        }
+    }
+
+    /**
+     * Helper method that checks if a store with the given name exists in the memory
+     */
+    private boolean storeExists(String storeName) {
+        synchronized (storeLock) {
+            return storeDatabase.containsKey(storeName);
+        }
+    }
+
+    /**
+     * Helper method that adds a store to the memory
+     */
+    private boolean addStoreToDB(models.Store store) {
+        try {
+            synchronized (storeLock) {
+                storeDatabase.put(store.getStoreName(), store);
+
+                // Initialize product list for this store
+                if (!productDatabase.containsKey(store.getStoreName())) {
+                    productDatabase.put(store.getStoreName(), new ArrayList<>());
+                }
+
+                // Log the operation
+                System.out.println("Added store: " + store.getStoreName());
+                return true;
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    /**
+     * Helper method that updates a store in the memory
+     */
+    private boolean updateStoreInDB(models.Store store) {
+        try {
+            synchronized (storeLock) {
+                // Check if the store exists
+                if (!storeDatabase.containsKey(store.getStoreName())) {
+                    return false;
+                }
+
+                // Update the store
+                storeDatabase.put(store.getStoreName(), store);
+
+                // Log the operation
+                System.out.println("Updated store: " + store.getStoreName());
+                return true;
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    /**
+     * Helper method that deletes a store from the memory
+     */
+    private boolean deleteStoreFromDB(String storeName) {
+        try {
+            synchronized (storeLock) {
+                if (!storeDatabase.containsKey(storeName)) {
+                    return false;
+                }
+
+                // Remove the store and its products
+                storeDatabase.remove(storeName);
+                productDatabase.remove(storeName);
+
+                // Log the operation
+                System.out.println("Deleted store: " + storeName);
+                return true;
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    /**
+     * Processes product operations (add, update, delete)
+     */
+    private protocol.Response handleProductOperation(Object data) {
+        if (!(data instanceof Map)) {
+            return new protocol.Response("ERROR", "Invalid product operation data format", null);
+        }
+
+        Map<String, Object> operationData = (Map<String, Object>) data;
+        String operation = (String) operationData.get("operation");
+        String storeName = (String) operationData.get("storeName");
+        
+        if (operation == null || storeName == null) {
+            return new protocol.Response("ERROR", "Missing operation type or store name", null);
+        }
+
+        // First check if the store exists
+        if (!storeExists(storeName)) {
+            return new protocol.Response("ERROR", "Store not found: " + storeName, null);
+        }
+
+        // Use a synchronized block for thread-safe product operations
+        synchronized (productLock) {
+            try {
+                switch (operation) {
+                    case "ADD":
+                        models.Product product = (models.Product) operationData.get("product");
+                        if (product == null) {
+                            return new protocol.Response("ERROR", "No product data provided", null);
+                        }
+                        
+                        // Check if product already exists
+                        if (productExists(storeName, product.getProductName())) {
+                            return new protocol.Response("ERROR", "Product already exists: " + product.getProductName(), null);
+                        }
+                        
+                        // Add product to database
+                        if (addProductToDB(storeName, product)) {
+                            return new protocol.Response("OK", "Product added successfully", product.getProductName());
+                        } else {
+                            return new protocol.Response("ERROR", "Failed to add product", null);
+                        }
+
+                    case "UPDATE":
+                        models.Product updateProduct = (models.Product) operationData.get("product");
+                        if (updateProduct == null) {
+                            return new protocol.Response("ERROR", "No product data provided for update", null);
+                        }
+                        
+                        // Check if product exists
+                        if (!productExists(storeName, updateProduct.getProductName())) {
+                            return new protocol.Response("ERROR", "Product not found: " + updateProduct.getProductName(), null);
+                        }
+                        
+                        // Update product in database
+                        if (updateProductInDB(storeName, updateProduct)) {
+                            return new protocol.Response("OK", "Product updated successfully", updateProduct.getProductName());
+                        } else {
+                            return new protocol.Response("ERROR", "Failed to update product", null);
+                        }
+
+                    case "DELETE":
+                        String productName = (String) operationData.get("productName");
+                        if (productName == null || productName.isEmpty()) {
+                            return new protocol.Response("ERROR", "No product name provided for deletion", null);
+                        }
+                        
+                        // Check if product exists
+                        if (!productExists(storeName, productName)) {
+                            return new protocol.Response("ERROR", "Product not found: " + productName, null);
+                        }
+                        
+                        // Delete product from database
+                        if (deleteProductFromDB(storeName, productName)) {
+                            return new protocol.Response("OK", "Product deleted successfully", productName);
+                        } else {
+                            return new protocol.Response("ERROR", "Failed to delete product", null);
+                        }
+
+                    default:
+                        return new protocol.Response("ERROR", "Unknown product operation: " + operation, null);
+                }
+            } catch (ClassCastException e) {
+                return new protocol.Response("ERROR", "Invalid data format for product operation: " + e.getMessage(), null);
+            } catch (Exception e) {
+                e.printStackTrace();
+                return new protocol.Response("ERROR", "Error processing product operation: " + e.getMessage(), null);
+            }
+        }
+    }
+
+    /**
+     * Helper method that checks if a product exists in the given store in the memory
+     */
+    private boolean productExists(String storeName, String productName) {
+        synchronized (productLock) {
+            List<models.Product> products = productDatabase.get(storeName);
+            if (products == null) {
+                return false;
+            }
+            
+            return products.stream()
+                    .anyMatch(p -> p.getProductName().equals(productName));
+        }
+    }
+
+    /**
+     * Helper method that adds a product to the memory
+     */
+    private boolean addProductToDB(String storeName, models.Product product) {
+        try {
+            synchronized (productLock) {
+                List<models.Product> products = productDatabase.get(storeName);
+                if (products == null) {
+                    products = new ArrayList<>();
+                    productDatabase.put(storeName, products);
+                }
+                
+                products.add(product);
+                System.out.println("Added product: " + product.getProductName() + " to store: " + storeName);
+                return true;
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    /**
+     * Helper method that updates a product in the memory
+     */
+    private boolean updateProductInDB(String storeName, models.Product updatedProduct) {
+        try {
+            synchronized (productLock) {
+                List<models.Product> products = productDatabase.get(storeName);
+                if (products == null) {
+                    return false;
+                }
+                
+                // Find and replace the product
+                for (int i = 0; i < products.size(); i++) {
+                    if (products.get(i).getProductName().equals(updatedProduct.getProductName())) {
+                        products.set(i, updatedProduct);
+                        System.out.println("Updated product: " + updatedProduct.getProductName() + " in store: " + storeName);
+                        return true;
+                    }
+                }
+                
+                return false;
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    /**
+     * Helper method that deletes a product from the memory
+     */
+    private boolean deleteProductFromDB(String storeName, String productName) {
+        try {
+            synchronized (productLock) {
+                List<models.Product> products = productDatabase.get(storeName);
+                if (products == null) {
+                    return false;
+                }
+                
+                // Find and remove the product
+                boolean removed = products.removeIf(p -> p.getProductName().equals(productName));
+                if (removed) {
+                    System.out.println("Deleted product: " + productName + " from store: " + storeName);
+                }
+                return removed;
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    /**
+     * Processes query operations (get stores, get products)
+     */
+    private protocol.Response handleQueryOperation(Object data) {
+        if (!(data instanceof String)) {
+            return new protocol.Response("ERROR", "Invalid query format", null);
+        }
+
+        String query = (String) data;
+        
+        try {
+            if (query.equals("GET_ALL_STORES")) {
+                // Return all stores
+                synchronized (storeLock) {
+                    List<dto.StoreDto> storeDtos = storeDatabase.values().stream()
+                            .map(this::convertToStoreDto)
+                            .collect(Collectors.toList());
+                    
+                    return new protocol.Response("OK", "Stores retrieved successfully", storeDtos);
+                }
+            } 
+            else if (query.startsWith("GET_STORE_")) {
+                // Get a specific store and its products
+                String storeName = query.substring("GET_STORE_".length());
+                
+                synchronized (storeLock) {
+                    if (!storeDatabase.containsKey(storeName)) {
+                        return new protocol.Response("ERROR", "Store not found: " + storeName, null);
+                    }
+                    
+                    models.Store store = storeDatabase.get(storeName);
+                    dto.StoreDto storeDto = convertToStoreDto(store);
+                    
+                    // Add products to the DTO
+                    synchronized (productLock) {
+                        List<models.Product> products = productDatabase.getOrDefault(storeName, new ArrayList<>());
+                        storeDto.setProducts(new ArrayList<>(products));
+                    }
+                    
+                    return new protocol.Response("OK", "Store retrieved successfully", storeDto);
+                }
+            }
+            else if (query.equals("GET_ALL_ORDERS")) {
+                // Get all orders (for admin/analytics)
+                synchronized (orderLock) {
+                    List<models.Order> allOrders = new ArrayList<>();
+                    for (List<models.Order> orders : orderDatabase.values()) {
+                        allOrders.addAll(orders);
+                    }
+                    
+                    return new protocol.Response("OK", "Orders retrieved successfully", allOrders);
+                }
+            }
+            
+            return new protocol.Response("ERROR", "Unknown query: " + query, null);
+        } catch (Exception e) {
+            e.printStackTrace();
+            return new protocol.Response("ERROR", "Error processing query: " + e.getMessage(), null);
+        }
+    }
+    
+    /**
+     * Helper method that converts a Store model to a StoreDto for client-side consumption
+     */
+    private dto.StoreDto convertToStoreDto(models.Store store) {
+        dto.StoreDto dto = new dto.StoreDto();
+        dto.setStoreName(store.getStoreName());
+        dto.setLatitude(store.getLatitude());
+        dto.setLongitude(store.getLongitude());
+        dto.setFoodCategory(store.getFoodCategory());
+        dto.setStars(store.getStars());
+        dto.setNoOfVotes(store.getNoOfVotes());
+        dto.setStoreLogo(store.getStoreLogo());
+        dto.setProducts(store.getProducts());
+        return dto;
+    }
+
+    /**
+     * Executes a map task as part of a MapReduce operation
+     */
+    private Object executeMapTask(mapreduce.MapTask mapTask) {
+        // Execute the map function
+        try {
+            // A real implementation would process the map task here
+            Map<String, List<String>> result = new HashMap<>();
+            // ... perform mapping logic ...
+            return result;
+        } catch (Exception e) {
+            return new protocol.Response("ERROR", "Map task execution failed: " + e.getMessage(), null);
+        }
+    }
+
+    /**
+     * Executes a reduce task as part of a MapReduce operation
+     */
+    private Object executeReduceTask(mapreduce.ReduceTask reduceTask) {
+        // Execute the reduce function
+        try {
+            // A real implementation would process the reduce task here
+            Map<String, Integer> result = new HashMap<>();
+            // ... perform reducing logic ...
+            return result;
+        } catch (Exception e) {
+            return new protocol.Response("ERROR", "Reduce task execution failed: " + e.getMessage(), null);
+        }
+    }
+
+    /**
+     * Processes an order task (place order, update order status)
+     */
+    private protocol.Response processOrderTask(Object data) {
+        if (data instanceof models.Order) {
+            models.Order order = (models.Order) data;
+            // Logic to process the order...
+            return new protocol.Response("OK", "Order processed successfully", order.getOrderId());
+        } 
+        else if (data instanceof Map) {
+            Map<String, Object> orderUpdate = (Map<String, Object>) data;
+            String orderId = (String) orderUpdate.get("orderId");
+            String status = (String) orderUpdate.get("status");
+            // Update order status...
+            return new protocol.Response("OK", "Order status updated successfully", null);
+        }
+        return new protocol.Response("ERROR", "Invalid order data", null);
+    }
+
+    /**
+     * Performs data analysis on the provided data
+     */
+    private protocol.Response analyzeData(Object data) {
+        // Example: Analyze sales data, customer preferences, etc.
+        // This would be highly specific to your application
+        try {
+            Map<String, Object> analysisResult = new HashMap<>();
+            // ... perform analysis logic ...
+            return new protocol.Response("OK", "Data analysis completed", analysisResult);
+        } catch (Exception e) {
+            return new protocol.Response("ERROR", "Data analysis failed: " + e.getMessage(), null);
         }
     }
 

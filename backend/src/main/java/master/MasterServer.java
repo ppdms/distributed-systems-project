@@ -1,11 +1,21 @@
+package master;
+
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
 
+/**
+ * MasterServer is the main server that listens for incoming client connections.
+ * It manages multiple client threads and delegates request processing to a worker handler.
+ * The server is designed to handle multiple clients concurrently using a thread pool.
+ */
 public class MasterServer {
-    private static final int PORT = 8080;  // Define the port for the Master server
+    private static final int DEFAULT_PORT = 8080;  // Fallback port if config fails
+    private final int port;  // Port loaded from configuration
     private static final int MAX_THREADS = 10;  // Maximum number of client threads
 
     private final List<Thread> clientThreads;
@@ -25,6 +35,34 @@ public class MasterServer {
     public MasterServer() {
         clientThreads = new ArrayList<>();
         workerHandler = new WorkerHandler();
+
+        // Load port from configuration file
+        this.port = loadPortFromConfig();
+    }
+
+    /**
+     * Loads the port number from the configuration file.
+     * Falls back to default port if the configuration cannot be loaded.
+     * 
+     * @return The port number to use for the server
+     */
+    private int loadPortFromConfig() {
+        Properties properties = new Properties();
+
+        // Load properties from config file
+        try (InputStream input = getClass().getClassLoader().getResourceAsStream("config.properties")) {
+            if (input == null) {
+                System.out.println("Warning: config.properties not found, using default port: " + DEFAULT_PORT);
+                return DEFAULT_PORT;
+            }
+
+            properties.load(input);
+            return Integer.parseInt(properties.getProperty("master.port", String.valueOf(DEFAULT_PORT)));
+        } catch (IOException | NumberFormatException e) {
+            System.out.println("Warning: Error loading configuration, using default port: " + DEFAULT_PORT);
+            e.printStackTrace();
+            return DEFAULT_PORT;
+        }
     }
 
     /**
@@ -37,8 +75,8 @@ public class MasterServer {
     public void start() {
         try {
             // Create and bind the server socket to the specified port
-            serverSocket = new ServerSocket(PORT);
-            System.out.println("Master server is running on port " + PORT);
+            serverSocket = new ServerSocket(port);
+            System.out.println("Master server is running on port " + port);
 
             // Continuously accept new client connections
             while (true) {

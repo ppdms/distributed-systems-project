@@ -710,14 +710,19 @@ public class WorkerServer {
      * Executes a map task as part of a MapReduce operation
      */
     private Object executeMapTask(mapreduce.MapTask mapTask) {
-        // Execute the map function
         try {
-            // A real implementation would process the map task here
-            Map<String, List<String>> result = new HashMap<>();
-            // ... perform mapping logic ...
-            return result;
+            // Execute the map function and get intermediate results
+            Map<String, List<String>> result = mapTask.execute();
+
+            // Return success response with the intermediate data
+            return new protocol.Response("OK", 
+                    "Map task completed: " + mapTask.getTaskId(), 
+                    result);
         } catch (Exception e) {
-            return new protocol.Response("ERROR", "Map task execution failed: " + e.getMessage(), null);
+            e.printStackTrace();
+            return new protocol.Response("ERROR", 
+                    "Map task execution failed: " + e.getMessage(), 
+                    null);
         }
     }
 
@@ -725,14 +730,19 @@ public class WorkerServer {
      * Executes a reduce task as part of a MapReduce operation
      */
     private Object executeReduceTask(mapreduce.ReduceTask reduceTask) {
-        // Execute the reduce function
         try {
-            // A real implementation would process the reduce task here
-            Map<String, Integer> result = new HashMap<>();
-            // ... perform reducing logic ...
-            return result;
+            // Execute the reduce function and get results
+            Map<String, List<String>> result = reduceTask.execute();
+            
+            // Return success response with the reduced data
+            return new protocol.Response("OK", 
+                    "Reduce task completed: " + reduceTask.getTaskId(),
+                    result);
         } catch (Exception e) {
-            return new protocol.Response("ERROR", "Reduce task execution failed: " + e.getMessage(), null);
+            e.printStackTrace();
+            return new protocol.Response("ERROR", 
+                    "Reduce task execution failed: " + e.getMessage(), 
+                    null);
         }
     }
 

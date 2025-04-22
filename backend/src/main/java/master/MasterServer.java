@@ -4,9 +4,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Properties;
+import java.util.*;
+import mapreduce.Mapper;
+import mapreduce.Reducer;
+import mapreduce.MapReduceFramework;
 
 /**
  * MasterServer is the main server that listens for incoming client connections.
@@ -143,6 +144,27 @@ public class MasterServer {
      */
     public Object processRequest(Object request) {
         return workerHandler.processRequest(request);
+    }
+
+    /**
+     * Executes a MapReduce job across worker nodes
+     */
+    public Map<String, List<String>> executeMapReduceJob(
+            Map<String, List<String>> inputData,
+            Mapper mapper,
+            Reducer reducer) {
+            
+        try {
+            // Create the MapReduce framework with worker count
+            int workerCount = workerHandler.getWorkerCount();
+            MapReduceFramework framework = new MapReduceFramework(workerCount);
+
+            // Execute the job
+            return framework.execute(inputData, mapper, reducer);
+        } catch (Exception e) {
+            e.printStackTrace();
+            return new HashMap<>();
+        }
     }
 
     public static void main(String[] args) {

@@ -6,6 +6,8 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.net.Socket;
 import java.util.*;
+import mapreduce.Mapper;
+import mapreduce.Reducer;
 
 /**
  * WorkerHandler manages the connection and communication with multiple worker nodes.
@@ -112,32 +114,393 @@ public class WorkerHandler {
     }
 
     /**
-     * Selects a worker for processing a request using a simple hashing algorithm.
-     * For MapReduce tasks, it distributes map tasks to all workers.
+     * Selects a worker for processing a request using an appropriate strategy
+     * based on request type.
      */
     private int selectWorker(Object request) {
         int workerSize;
-        synchronized (workerMapLock) {
-            workerSize = workerConnections.size();
-        }
-
+        workerSize = getWorkerCount();
         if (workerSize == 0) return 0;
 
         if (request instanceof protocol.Request) {
             protocol.Request req = (protocol.Request) request;
+            String requestType = req.getRequestType();
+            Object requestData = req.getData();
 
-            // For MapReduce tasks, use a specialized selection strategy
-            if (req.getRequestType().equals("MAPREDUCE_TASK")) {
-                // Logic for distributing MapReduce tasks
-                return 0;  // Placeholder - actual implementation would be more complex
+            // For MapReduce map tasks, select based on task ID for even distribution
+            if (requestType.equals("MAP_TASK") && requestData instanceof mapreduce.MapTask) {
+                mapreduce.MapTask mapTask = (mapreduce.MapTask) requestData;
+                return Math.abs(mapTask.getTaskId().hashCode() % workerSize);
             }
 
-            // Use a simple hash-based selection for other tasks
-            return Math.abs(req.getRequestType().hashCode() % workerSize);
+            // For MapReduce reduce tasks, use a similar approach
+            else if (requestType.equals("REDUCE_TASK") && requestData instanceof mapreduce.ReduceTask) {
+                mapreduce.ReduceTask reduceTask = (mapreduce.ReduceTask) requestData;
+                return Math.abs(reduceTask.getTaskId().hashCode() % workerSize);
+            }
+
+            // Store operations should be directed to the same worker for consistent state
+            else if (requestType.equals("STORE_OPERATION")) {
+                Map<String, Object> operationData = (Map<String, Object>) req.getData();
+                String storeName = (String) operationData.get("storeName");
+                if (storeName != null) {
+                    return Math.abs(storeName.hashCode() % workerSize);
+                }
+                // If no storeName, use operation type for hashing
+                String operation = (String) operationData.get("operation");
+                return Math.abs(operation.hashCode() % workerSize);
+            }
+
+            // Product operations should go to the same worker as the associated store
+            else if (requestType.equals("PRODUCT_OPERATION")) {
+                Map<String, Object> operationData = (Map<String, Object>) req.getData();
+                String storeName = (String) operationData.get("storeName");
+                if (storeName != null) {
+                    return Math.abs(storeName.hashCode() % workerSize);
+                }
+            }
+
+            // Query operations can be distributed more evenly
+            else if (requestType.equals("QUERY_OPERATION")) {
+                String query = (String) req.getData();
+                return Math.abs(query.hashCode() % workerSize);
+            }
+
+            // Order processing should be directed based on store ID for consistency
+            else if (requestType.equals("ORDER_PROCESSING")) {
+                if (requestData instanceof Map) {
+                    Map<String, Object> orderData = (Map<String, Object>) requestData;
+                    String storeId = (String) orderData.get("storeId");
+                    if (storeId != null) {
+                        return Math.abs(storeId.hashCode() % workerSize);
+                    }
+                }
+            }
+
+            // Default: use the request type for hashing
+            return Math.abs(requestType.hashCode() % workerSize);
         }
 
-        // Default to timing-based selection
+        // If not a Request object or we can't determine a better strategy,
+        // use a simple time-based approach for even distribution
         return (int)(System.nanoTime() % workerSize);
+    }
+
+    /**
+     * Returns the current count of available worker nodes.
+     */
+    public int getWorkerCount() {
+        synchronized (workerMapLock) {
+            return workerConnections.size();
+        }
+    }
+
+    /**
+     * Executes a MapReduce job by distributing map and reduce tasks across workers.
+     * 
+     * @return The combined results from all reduce tasks
+     */
+    public Map<String, List<String>> executeMapReduceJob(
+            List<Map<String, List<String>>> mapInputPartitions,
+            Mapper mapper,
+            Reducer reducer) {
+
+        try {
+            // Step 1: Execute map tasks using worker threads
+            final List<Map<String, List<String>>> mapOutputs = new ArrayList<>();
+            final List<Thread> mapThreads = new ArrayList<>();
+            final List<MapTaskResult> mapResults = new ArrayList<>();
+            final Object mapLock = new Object();
+
+            // Submit map tasks to worker threads
+            for (int i = 0; i < mapInputPartitions.size(); i++) {
+                final int taskId = i;
+                final Map<String, List<String>> partition = mapInputPartitions.get(i);
+                final MapTaskResult result = new MapTaskResult();
+                mapResults.add(result);
+
+                Thread mapThread = new Thread(() -> {
+                    try {
+                        // Create a map task with a unique ID
+                        String mapTaskId = "map-" + taskId;
+                        mapreduce.MapTask mapTask = new mapreduce.MapTask(mapTaskId, partition, mapper);
+
+                        // Send the task to a worker
+                        protocol.Request request = new protocol.Request("MAP_TASK", mapTask);
+                        protocol.Response response = (protocol.Response) processRequest(request);
+
+                        synchronized (mapLock) {
+                            if (response.getStatus().equals("OK")) {
+                                result.setResult((Map<String, List<String>>) response.getData());
+                            } else {
+                                System.err.println("Map task failed: " + response.getMessage());
+                                result.setResult(new HashMap<>());
+                            }
+                            result.setCompleted(true);
+                            mapLock.notifyAll();
+                        }
+                    } catch (Exception e) {
+                        synchronized (mapLock) {
+                            result.setError(e);
+                            result.setCompleted(true);
+                            mapLock.notifyAll();
+                        }
+                    }
+                });
+
+                mapThread.setName("MapTask-" + taskId);
+                mapThread.start();
+                mapThreads.add(mapThread);
+            }
+
+            // Wait for all map tasks to complete
+            synchronized (mapLock) {
+                boolean allCompleted;
+                do {
+                    allCompleted = true;
+                    for (MapTaskResult result : mapResults) {
+                        if (!result.isCompleted()) {
+                            allCompleted = false;
+                            break;
+                        }
+                    }
+
+                    if (!allCompleted) {
+                        try {
+                            mapLock.wait(1000);  // Wait with timeout to prevent deadlock
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            throw e;
+                        }
+                    }
+                } while (!allCompleted);
+
+                // Collect results and check for errors
+                for (MapTaskResult result : mapResults) {
+                    if (result.getError() != null) {
+                        throw result.getError();
+                    }
+                    mapOutputs.add(result.getResult());
+                }
+            }
+
+            // Step 2: Shuffle - combine map outputs by key
+            Map<String, List<String>> shuffledData = new HashMap<>();
+
+            for (Map<String, List<String>> mapOutput : mapOutputs) {
+                for (Map.Entry<String, List<String>> entry : mapOutput.entrySet()) {
+                    String key = entry.getKey();
+                    List<String> values = entry.getValue();
+
+                    if (!shuffledData.containsKey(key)) {
+                        shuffledData.put(key, new ArrayList<>());
+                    }
+
+                    shuffledData.get(key).addAll(values);
+                }
+            }
+
+            // Step 3: Partition shuffled data for reduce tasks
+            int reducerCount = Math.min(getWorkerCount(), 10);  // Cap at 10 reducers
+            List<Map<String, List<String>>> reducePartitions = partitionForReduce(shuffledData, reducerCount);
+
+            // Step 4: Execute reduce tasks using worker threads
+            final List<Map<String, List<String>>> reduceOutputs = new ArrayList<>();
+            final List<Thread> reduceThreads = new ArrayList<>();
+            final List<ReduceTaskResult> reduceResults = new ArrayList<>();
+            final Object reduceLock = new Object();
+
+            // Submit reduce tasks to worker threads
+            for (int i = 0; i < reducePartitions.size(); i++) {
+                final int taskId = i;
+                final Map<String, List<String>> partition = reducePartitions.get(i);
+                final ReduceTaskResult result = new ReduceTaskResult();
+                reduceResults.add(result);
+
+                Thread reduceThread = new Thread(() -> {
+                    try {
+                        // Create a reduce task with a unique ID
+                        String reduceTaskId = "reduce-" + taskId;
+                        mapreduce.ReduceTask reduceTask = new mapreduce.ReduceTask(reduceTaskId, partition, reducer);
+
+                        // Send the task to a worker
+                        protocol.Request request = new protocol.Request("REDUCE_TASK", reduceTask);
+                        protocol.Response response = (protocol.Response) processRequest(request);
+
+                        synchronized (reduceLock) {
+                            if (response.getStatus().equals("OK")) {
+                                result.setResult((Map<String, List<String>>) response.getData());
+                            } else {
+                                System.err.println("Reduce task failed: " + response.getMessage());
+                                result.setResult(new HashMap<>());
+                            }
+                            result.setCompleted(true);
+                            reduceLock.notifyAll();
+                        }
+                    } catch (Exception e) {
+                        synchronized (reduceLock) {
+                            result.setError(e);
+                            result.setCompleted(true);
+                            reduceLock.notifyAll();
+                        }
+                    }
+                });
+
+                reduceThread.setName("ReduceTask-" + taskId);
+                reduceThread.start();
+                reduceThreads.add(reduceThread);
+            }
+
+            // Wait for all reduce tasks to complete
+            synchronized (reduceLock) {
+                boolean allCompleted;
+                do {
+                    allCompleted = true;
+                    for (ReduceTaskResult result : reduceResults) {
+                        if (!result.isCompleted()) {
+                            allCompleted = false;
+                            break;
+                        }
+                    }
+
+                    if (!allCompleted) {
+                        try {
+                            reduceLock.wait(1000); // Wait with timeout to prevent deadlock
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            throw e;
+                        }
+                    }
+                } while (!allCompleted);
+
+                // Collect results and check for errors
+                for (ReduceTaskResult result : reduceResults) {
+                    if (result.getError() != null) {
+                        throw result.getError();
+                    }
+                    reduceOutputs.add(result.getResult());
+                }
+            }
+
+            // Step 5: Combine reduce outputs
+            Map<String, List<String>> finalResults = new HashMap<>();
+
+            for (Map<String, List<String>> reduceOutput : reduceOutputs) {
+                finalResults.putAll(reduceOutput);
+            }
+
+            // Interrupt all threads that might still be running
+            for (Thread t : mapThreads) {
+                if (t.isAlive()) {
+                    t.interrupt();
+                }
+            }
+            for (Thread t : reduceThreads) {
+                if (t.isAlive()) {
+                    t.interrupt();
+                }
+            }
+
+            return finalResults;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return new HashMap<>();
+        }
+    }
+
+    /**
+     * Partitions data for reduce tasks by distributing keys evenly.
+     */
+    private List<Map<String, List<String>>> partitionForReduce(
+            Map<String, List<String>> shuffledData, int partitionCount) {
+
+        List<Map<String, List<String>>> partitions = new ArrayList<>();
+        for (int i = 0; i < partitionCount; i++) {
+            partitions.add(new HashMap<>());
+        }
+
+        int keyCount = 0;
+        for (String key : shuffledData.keySet()) {
+            int partitionIndex = keyCount % partitionCount;
+            partitions.get(partitionIndex).put(key, shuffledData.get(key));
+            keyCount++;
+        }
+
+        return partitions;
+    }
+
+    /**
+     * Helper class to track the result of a map task
+     */
+    private static class MapTaskResult {
+        private Map<String, List<String>> result;
+        private Exception error;
+        private boolean completed;
+
+        public MapTaskResult() {
+            this.completed = false;
+        }
+
+        public Map<String, List<String>> getResult() {
+            return result;
+        }
+
+        public void setResult(Map<String, List<String>> result) {
+            this.result = result;
+        }
+
+        public Exception getError() {
+            return error;
+        }
+
+        public void setError(Exception error) {
+            this.error = error;
+        }
+
+        public boolean isCompleted() {
+            return completed;
+        }
+
+        public void setCompleted(boolean completed) {
+            this.completed = completed;
+        }
+    }
+
+    /**
+     * Helper class to track the result of a reduce task
+     */
+    private static class ReduceTaskResult {
+        private Map<String, List<String>> result;
+        private Exception error;
+        private boolean completed;
+
+        public ReduceTaskResult() {
+            this.completed = false;
+        }
+
+        public Map<String, List<String>> getResult() {
+            return result;
+        }
+
+        public void setResult(Map<String, List<String>> result) {
+            this.result = result;
+        }
+
+        public Exception getError() {
+            return error;
+        }
+
+        public void setError(Exception error) {
+            this.error = error;
+        }
+
+        public boolean isCompleted() {
+            return completed;
+        }
+
+        public void setCompleted(boolean completed) {
+            this.completed = completed;
+        }
     }
 
     /**

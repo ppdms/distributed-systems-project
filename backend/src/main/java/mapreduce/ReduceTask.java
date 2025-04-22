@@ -1,25 +1,47 @@
 package mapreduce;
 
-import java.util.List;
-import java.util.Map;
+import java.io.Serializable;
+import java.util.*;
 
-public class ReduceTask {
+/**
+ * A serializable task for reduce operations.
+ * Used for sending reduce tasks to workers.
+ */
+public class ReduceTask implements Serializable {
+    private static final long serialVersionUID = 1L;
 
-    public Map<String, Integer> reduce(Map<String, List<Integer>> intermediateResults) {
-        Map<String, Integer> finalResults = new HashMap<>();
+    private String taskId;
+    private Map<String, List<String>> intermediateData;
+    private Reducer reducer;
 
-        for (Map.Entry<String, List<Integer>> entry : intermediateResults.entrySet()) {
-            String key = entry.getKey();
-            List<Integer> values = entry.getValue();
-            int sum = 0;
+    public ReduceTask(String taskId, Map<String, List<String>> intermediateData, Reducer reducer) {
+        this.taskId = taskId;
+        this.intermediateData = intermediateData;
+        this.reducer = reducer;
+    }
 
-            for (Integer value : values) {
-                sum += value;
-            }
+    public String getTaskId() {
+        return taskId;
+    }
 
-            finalResults.put(key, sum);
+    public Map<String, List<String>> getIntermediateData() {
+        return intermediateData;
+    }
+
+    public Reducer getReducer() {
+        return reducer;
+    }
+
+    /**
+     * Executes the reduce task and returns the results.
+     */
+    public Map<String, List<String>> execute() {
+        ReduceContext context = new ReduceContext();
+
+        for (Map.Entry<String, List<String>> entry : intermediateData.entrySet()) {
+            reducer.reduce(entry.getKey(), entry.getValue(), context);
         }
 
-        return finalResults;
+        return context.getOutputData();
     }
 }

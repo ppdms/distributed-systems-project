@@ -6,7 +6,15 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.util.Properties;
+import java.util.*;
+
+import protocol.Response;
+import protocol.Request;
+import models.Store;
+import models.Product;
+import models.Order;
+import mapreduce.MapTask;
+import mapreduce.ReduceTask;
 
 /**
  * WorkerServer represents a worker node in the distributed system.
@@ -578,45 +586,64 @@ public class WorkerServer {
         
         try {
             if (query.equals("GET_ALL_STORES")) {
-                // Return all stores
+                // Return all stores as maps instead of DTOs
                 synchronized (storeLock) {
-                    List<dto.StoreDto> storeDtos = storeDatabase.values().stream()
-                            .map(this::convertToStoreDto)
-                            .collect(Collectors.toList());
-                    
-                    return new protocol.Response("OK", "Stores retrieved successfully", storeDtos);
+                    List<Map<String, Object>> storesList = new ArrayList<>();
+
+                    for (models.Store store : storeDatabase.values()) {
+                        Map<String, Object> storeMap = convertStoreToMap(store);
+
+                        // Include product summary counts
+                        synchronized (productLock) {
+                            List<models.Product> storeProducts = productDatabase.getOrDefault(store.getStoreName(), new ArrayList<>());
+                            storeMap.put("productCount", storeProducts.size());
+                        }
+
+                        storesList.add(storeMap);
+                    }
+
+                    return new protocol.Response("OK", "Stores retrieved successfully", storesList);
                 }
-            } 
+            }
             else if (query.startsWith("GET_STORE_")) {
                 // Get a specific store and its products
                 String storeName = query.substring("GET_STORE_".length());
-                
+
                 synchronized (storeLock) {
                     if (!storeDatabase.containsKey(storeName)) {
                         return new protocol.Response("ERROR", "Store not found: " + storeName, null);
                     }
-                    
+
                     models.Store store = storeDatabase.get(storeName);
-                    dto.StoreDto storeDto = convertToStoreDto(store);
-                    
-                    // Add products to the DTO
+                    Map<String, Object> storeMap = convertStoreToMap(store);
+
+                    // Add products to the map
+                    List<Map<String, Object>> productsList = new ArrayList<>();
                     synchronized (productLock) {
                         List<models.Product> products = productDatabase.getOrDefault(storeName, new ArrayList<>());
-                        storeDto.setProducts(new ArrayList<>(products));
+                        for (models.Product product : products) {
+                            productsList.add(convertProductToMap(product));
+                        }
                     }
-                    
-                    return new protocol.Response("OK", "Store retrieved successfully", storeDto);
+
+                    storeMap.put("products", productsList);
+                    return new protocol.Response("OK", "Store retrieved successfully", storeMap);
                 }
             }
             else if (query.equals("GET_ALL_ORDERS")) {
                 // Get all orders (for admin/analytics)
                 synchronized (orderLock) {
-                    List<models.Order> allOrders = new ArrayList<>();
-                    for (List<models.Order> orders : orderDatabase.values()) {
-                        allOrders.addAll(orders);
+                    List<Map<String, Object>> ordersList = new ArrayList<>();
+
+                    for (List<models.Order> orderList : orderDatabase.values()) {
+                        for (models.Order order : orderList) {
+                            // Convert each order to a map like we did with stores and products
+                            Map<String, Object> orderMap = convertOrderToMap(order);
+                            ordersList.add(orderMap);
+                        }
                     }
                     
-                    return new protocol.Response("OK", "Orders retrieved successfully", allOrders);
+                    return new protocol.Response("OK", "Orders retrieved successfully", ordersList);
                 }
             }
             
@@ -628,19 +655,55 @@ public class WorkerServer {
     }
     
     /**
-     * Helper method that converts a Store model to a StoreDto for client-side consumption
+     * Helper method that converts a Store model to a simple Map for client-side consumption
      */
-    private dto.StoreDto convertToStoreDto(models.Store store) {
-        dto.StoreDto dto = new dto.StoreDto();
-        dto.setStoreName(store.getStoreName());
-        dto.setLatitude(store.getLatitude());
-        dto.setLongitude(store.getLongitude());
-        dto.setFoodCategory(store.getFoodCategory());
-        dto.setStars(store.getStars());
-        dto.setNoOfVotes(store.getNoOfVotes());
-        dto.setStoreLogo(store.getStoreLogo());
-        dto.setProducts(store.getProducts());
-        return dto;
+    private Map<String, Object> convertStoreToMap(models.Store store) {
+        Map<String, Object> storeMap = new HashMap<>();
+        storeMap.put("storeName", store.getStoreName());
+        storeMap.put("latitude", store.getLatitude());
+        storeMap.put("longitude", store.getLongitude());
+        storeMap.put("foodCategory", store.getFoodCategory());
+        storeMap.put("stars", store.getStars());
+        storeMap.put("noOfVotes", store.getNoOfVotes());
+        storeMap.put("storeLogo", store.getStoreLogo());
+        return storeMap;
+    }
+
+    /**
+     * Helper method that converts a Product to a simple Map
+     */
+    private Map<String, Object> convertProductToMap(models.Product product) {
+        Map<String, Object> productMap = new HashMap<>();
+        productMap.put("productName", product.getProductName());
+        productMap.put("type", product.getProductType());
+        productMap.put("availableAmount", product.getAvailableAmount());
+        productMap.put("price", product.getPrice());
+        return productMap;
+    }
+
+    /**
+     * Helper method that converts an Order to a simple Map
+     */
+    private Map<String, Object> convertOrderToMap(models.Order order) {
+        Map<String, Object> orderMap = new HashMap<>();
+        orderMap.put("orderId", order.getOrderId());
+        orderMap.put("customerId", order.getCustomerId());
+        orderMap.put("storeId", order.getStoreId());
+
+        // Add order items list if needed
+        List<Map<String, Object>> itemsList = new ArrayList<>();
+        for (models.Order.OrderItem item : order.getItems()) {
+            Map<String, Object> itemMap = new HashMap<>();
+            itemMap.put("productId", item.getProductId());
+            itemMap.put("quantity", item.getQuantity());
+            itemMap.put("price", item.getPrice());
+            itemsList.add(itemMap);
+        }
+        orderMap.put("items", itemsList);
+        orderMap.put("totalAmount", order.getTotalAmount());
+        orderMap.put("orderStatus", order.getOrderStatus());
+
+        return orderMap;
     }
 
     /**

@@ -48,18 +48,18 @@ public class Order {
     }
 
     public static class OrderItem {
-        private String productId;
+        private String productName;
         private int quantity;
         private double price;
 
-        public OrderItem(String productId, int quantity, double price) {
-            this.productId = productId;
+        public OrderItem(String productName, int quantity, double price) {
+            this.productName = productName;
             this.quantity = quantity;
             this.price = price;
         }
 
-        public String getProductId() {
-            return productId;
+        public String getProductName() {
+            return productName;
         }
 
         public int getQuantity() {

@@ -26,9 +26,9 @@ public class WorkerServer {
     private final int port;  // Port loaded from configuration
 
     // In memory data structures for storing data
-    private final Map<String, models.Store> storeDatabase = new HashMap<>();
-    private final Map<String, List<models.Product>> productDatabase = new HashMap<>();
-    private final Map<String, List<models.Order>> orderDatabase = new HashMap<>();
+    private final Map<String, models.Store> storeMemory = new HashMap<>();
+    private final Map<String, List<models.Product>> productMemory = new HashMap<>();
+    private final Map<String, List<models.Order>> orderMemory = new HashMap<>();
 
     // Lock objects for thread synchronization
     private final Object storeLock = new Object();
@@ -157,7 +157,7 @@ public class WorkerServer {
         /**
          * Performs the actual processing of the task.
          * This is where the business logic for handling different types of tasks
-         * would be implemented (e.g., database operations, calculations).
+         * is being implemented (e.g., memory operations, calculations).
          * 
          * @return The result of processing the task
          */
@@ -206,9 +206,9 @@ public class WorkerServer {
                         // Handle order processing tasks
                         return processOrderTask(requestData);
 
-                    case "DATA_ANALYSIS":
-                        // Handle data analysis tasks
-                        return analyzeData(requestData);
+                    case "PRODUCT_SALES_ANALYSIS":
+                        // Handle product sales analysis tasks
+                        return productSalesAnalysis(requestData);
 
                     default:
                         return new protocol.Response("ERROR", "Unknown task type: " + requestType, null);
@@ -257,7 +257,7 @@ public class WorkerServer {
                         }
 
                         // Add store to in memory database
-                        boolean addSuccess = addStoreToDB(store);
+                        boolean addSuccess = addStoreToMemory(store);
                         if (addSuccess) {
                             return new protocol.Response("OK", "Store added successfully", store.getStoreName());
                         } else {
@@ -276,7 +276,7 @@ public class WorkerServer {
                         }
 
                         // Update store in database
-                        boolean updateSuccess = updateStoreInDB(updateStore);
+                        boolean updateSuccess = updateStoreInMemory(updateStore);
                         if (updateSuccess) {
                             return new protocol.Response("OK", "Store updated successfully", updateStore.getStoreName());
                         } else {
@@ -295,7 +295,7 @@ public class WorkerServer {
                         }
 
                         // Delete store from database
-                        boolean deleteSuccess = deleteStoreFromDB(storeName);
+                        boolean deleteSuccess = deleteStoreFromMemory(storeName);
                         if (deleteSuccess) {
                             return new protocol.Response("OK", "Store deleted successfully", storeName);
                         } else {
@@ -319,21 +319,21 @@ public class WorkerServer {
      */
     private boolean storeExists(String storeName) {
         synchronized (storeLock) {
-            return storeDatabase.containsKey(storeName);
+            return storeMemory.containsKey(storeName);
         }
     }
 
     /**
      * Helper method that adds a store to the memory
      */
-    private boolean addStoreToDB(models.Store store) {
+    private boolean addStoreToMemory(models.Store store) {
         try {
             synchronized (storeLock) {
-                storeDatabase.put(store.getStoreName(), store);
+                storeMemory.put(store.getStoreName(), store);
 
                 // Initialize product list for this store
-                if (!productDatabase.containsKey(store.getStoreName())) {
-                    productDatabase.put(store.getStoreName(), new ArrayList<>());
+                if (!productMemory.containsKey(store.getStoreName())) {
+                    productMemory.put(store.getStoreName(), new ArrayList<>());
                 }
 
                 // Log the operation
@@ -349,16 +349,16 @@ public class WorkerServer {
     /**
      * Helper method that updates a store in the memory
      */
-    private boolean updateStoreInDB(models.Store store) {
+    private boolean updateStoreInMemory(models.Store store) {
         try {
             synchronized (storeLock) {
                 // Check if the store exists
-                if (!storeDatabase.containsKey(store.getStoreName())) {
+                if (!storeMemory.containsKey(store.getStoreName())) {
                     return false;
                 }
 
                 // Update the store
-                storeDatabase.put(store.getStoreName(), store);
+                storeMemory.put(store.getStoreName(), store);
 
                 // Log the operation
                 System.out.println("Updated store: " + store.getStoreName());
@@ -373,16 +373,16 @@ public class WorkerServer {
     /**
      * Helper method that deletes a store from the memory
      */
-    private boolean deleteStoreFromDB(String storeName) {
+    private boolean deleteStoreFromMemory(String storeName) {
         try {
             synchronized (storeLock) {
-                if (!storeDatabase.containsKey(storeName)) {
+                if (!storeMemory.containsKey(storeName)) {
                     return false;
                 }
 
                 // Remove the store and its products
-                storeDatabase.remove(storeName);
-                productDatabase.remove(storeName);
+                storeMemory.remove(storeName);
+                productMemory.remove(storeName);
 
                 // Log the operation
                 System.out.println("Deleted store: " + storeName);
@@ -431,7 +431,7 @@ public class WorkerServer {
                         }
                         
                         // Add product to database
-                        if (addProductToDB(storeName, product)) {
+                        if (addProductToMemory(storeName, product)) {
                             return new protocol.Response("OK", "Product added successfully", product.getProductName());
                         } else {
                             return new protocol.Response("ERROR", "Failed to add product", null);
@@ -449,7 +449,7 @@ public class WorkerServer {
                         }
                         
                         // Update product in database
-                        if (updateProductInDB(storeName, updateProduct)) {
+                        if (updateProductInMemory(storeName, updateProduct)) {
                             return new protocol.Response("OK", "Product updated successfully", updateProduct.getProductName());
                         } else {
                             return new protocol.Response("ERROR", "Failed to update product", null);
@@ -467,7 +467,7 @@ public class WorkerServer {
                         }
                         
                         // Delete product from database
-                        if (deleteProductFromDB(storeName, productName)) {
+                        if (deleteProductFromMemory(storeName, productName)) {
                             return new protocol.Response("OK", "Product deleted successfully", productName);
                         } else {
                             return new protocol.Response("ERROR", "Failed to delete product", null);
@@ -490,7 +490,7 @@ public class WorkerServer {
      */
     private boolean productExists(String storeName, String productName) {
         synchronized (productLock) {
-            List<models.Product> products = productDatabase.get(storeName);
+            List<models.Product> products = productMemory.get(storeName);
             if (products == null) {
                 return false;
             }
@@ -503,13 +503,13 @@ public class WorkerServer {
     /**
      * Helper method that adds a product to the memory
      */
-    private boolean addProductToDB(String storeName, models.Product product) {
+    private boolean addProductToMemory(String storeName, models.Product product) {
         try {
             synchronized (productLock) {
-                List<models.Product> products = productDatabase.get(storeName);
+                List<models.Product> products = productMemory.get(storeName);
                 if (products == null) {
                     products = new ArrayList<>();
-                    productDatabase.put(storeName, products);
+                    productMemory.put(storeName, products);
                 }
                 
                 products.add(product);
@@ -525,10 +525,10 @@ public class WorkerServer {
     /**
      * Helper method that updates a product in the memory
      */
-    private boolean updateProductInDB(String storeName, models.Product updatedProduct) {
+    private boolean updateProductInMemory(String storeName, models.Product updatedProduct) {
         try {
             synchronized (productLock) {
-                List<models.Product> products = productDatabase.get(storeName);
+                List<models.Product> products = productMemory.get(storeName);
                 if (products == null) {
                     return false;
                 }
@@ -553,10 +553,10 @@ public class WorkerServer {
     /**
      * Helper method that deletes a product from the memory
      */
-    private boolean deleteProductFromDB(String storeName, String productName) {
+    private boolean deleteProductFromMemory(String storeName, String productName) {
         try {
             synchronized (productLock) {
-                List<models.Product> products = productDatabase.get(storeName);
+                List<models.Product> products = productMemory.get(storeName);
                 if (products == null) {
                     return false;
                 }
@@ -590,12 +590,12 @@ public class WorkerServer {
                 synchronized (storeLock) {
                     List<Map<String, Object>> storesList = new ArrayList<>();
 
-                    for (models.Store store : storeDatabase.values()) {
+                    for (models.Store store : storeMemory.values()) {
                         Map<String, Object> storeMap = convertStoreToMap(store);
 
                         // Include product summary counts
                         synchronized (productLock) {
-                            List<models.Product> storeProducts = productDatabase.getOrDefault(store.getStoreName(), new ArrayList<>());
+                            List<models.Product> storeProducts = productMemory.getOrDefault(store.getStoreName(), new ArrayList<>());
                             storeMap.put("productCount", storeProducts.size());
                         }
 
@@ -610,17 +610,17 @@ public class WorkerServer {
                 String storeName = query.substring("GET_STORE_".length());
 
                 synchronized (storeLock) {
-                    if (!storeDatabase.containsKey(storeName)) {
+                    if (!storeMemory.containsKey(storeName)) {
                         return new protocol.Response("ERROR", "Store not found: " + storeName, null);
                     }
 
-                    models.Store store = storeDatabase.get(storeName);
+                    models.Store store = storeMemory.get(storeName);
                     Map<String, Object> storeMap = convertStoreToMap(store);
 
                     // Add products to the map
                     List<Map<String, Object>> productsList = new ArrayList<>();
                     synchronized (productLock) {
-                        List<models.Product> products = productDatabase.getOrDefault(storeName, new ArrayList<>());
+                        List<models.Product> products = productMemory.getOrDefault(storeName, new ArrayList<>());
                         for (models.Product product : products) {
                             productsList.add(convertProductToMap(product));
                         }
@@ -635,7 +635,7 @@ public class WorkerServer {
                 synchronized (orderLock) {
                     List<Map<String, Object>> ordersList = new ArrayList<>();
 
-                    for (List<models.Order> orderList : orderDatabase.values()) {
+                    for (List<models.Order> orderList : orderMemory.values()) {
                         for (models.Order order : orderList) {
                             // Convert each order to a map like we did with stores and products
                             Map<String, Object> orderMap = convertOrderToMap(order);
@@ -694,7 +694,7 @@ public class WorkerServer {
         List<Map<String, Object>> itemsList = new ArrayList<>();
         for (models.Order.OrderItem item : order.getItems()) {
             Map<String, Object> itemMap = new HashMap<>();
-            itemMap.put("productId", item.getProductId());
+            itemMap.put("productName", item.getProductName());
             itemMap.put("quantity", item.getQuantity());
             itemMap.put("price", item.getPrice());
             itemsList.add(itemMap);
@@ -756,17 +756,82 @@ public class WorkerServer {
     }
 
     /**
-     * Performs data analysis on the provided data
+     * Performs product sales analysis on the provided data
+     * This method calculates total sales for each product across all orders.
      */
-    private protocol.Response analyzeData(Object data) {
-        // Example: Analyze sales data, customer preferences, etc.
-        // This would be highly specific to your application
+    private protocol.Response productSalesAnalysis(Object data) {
         try {
+            // Map to store total sales for each product
+            Map<String, Double> productSales = new HashMap<>();
+            // Map to store total quantity sold for each product
+            Map<String, Integer> productQuantities = new HashMap<>();
+
+            synchronized (orderLock) {
+                // Iterate over all orders in all stores
+                for (List<models.Order> orderList : orderMemory.values()) {
+                    for (models.Order order : orderList) {
+                        // Skip canceled or failed orders
+                        if ("CANCELED".equals(order.getOrderStatus()) || 
+                            "FAILED".equals(order.getOrderStatus())) {
+                            continue;
+                        }
+
+                        // Process each order item
+                        for (models.Order.OrderItem item : order.getItems()) {
+                            String productName = item.getProductName();
+                            double itemTotal = item.getPrice() * item.getQuantity();
+                            int itemQuantity = item.getQuantity();
+
+                            // Update sales
+                            productSales.put(
+                                productName, 
+                                productSales.getOrDefault(productName, 0.0) + itemTotal
+                            );
+
+                            // Update quantities
+                            productQuantities.put(
+                                productName, 
+                                productQuantities.getOrDefault(productName, 0) + itemQuantity
+                            );
+                        }
+                    }
+                }
+            }
+
+            // Create result structure with sales data
             Map<String, Object> analysisResult = new HashMap<>();
-            // ... perform analysis logic ...
-            return new protocol.Response("OK", "Data analysis completed", analysisResult);
+
+            // Convert product sales to a list of maps for easier client-side handling
+            List<Map<String, Object>> salesDetails = new ArrayList<>();
+            for (String productName : productSales.keySet()) {
+                Map<String, Object> productDetail = new HashMap<>();
+                productDetail.put("productName", productName);
+                productDetail.put("totalSales", productSales.get(productName));
+                productDetail.put("quantitySold", productQuantities.get(productName));
+                salesDetails.add(productDetail);
+            }
+
+            // Sort by total sales (highest first)
+            salesDetails.sort((a, b) -> 
+                Double.compare((Double)b.get("totalSales"), (Double)a.get("totalSales")));
+
+            // Add the sorted list to the result
+            analysisResult.put("salesByProduct", salesDetails);
+
+            // Add summary statistics
+            double totalSales = productSales.values().stream().mapToDouble(Double::doubleValue).sum();
+            int totalItems = productQuantities.values().stream().mapToInt(Integer::intValue).sum();
+            analysisResult.put("totalSales", totalSales);
+            analysisResult.put("totalItemsSold", totalItems);
+            analysisResult.put("productCount", productSales.size());
+
+            // Include timestamp of analysis
+            analysisResult.put("analysisTimestamp", System.currentTimeMillis());
+
+            return new protocol.Response("OK", "Sales analysis completed", analysisResult);
         } catch (Exception e) {
-            return new protocol.Response("ERROR", "Data analysis failed: " + e.getMessage(), null);
+            e.printStackTrace();
+            return new protocol.Response("ERROR", "Sales analysis failed: " + e.getMessage(), null);
         }
     }
 

@@ -586,7 +586,7 @@ public class WorkerServer {
         
         try {
             if (query.equals("GET_ALL_STORES")) {
-                // Return all stores as maps instead of DTOs
+                // Return all stores as maps
                 synchronized (storeLock) {
                     List<Map<String, Object>> storesList = new ArrayList<>();
 
@@ -740,19 +740,220 @@ public class WorkerServer {
      * Processes an order task (place order, update order status)
      */
     private protocol.Response processOrderTask(Object data) {
-        if (data instanceof models.Order) {
-            models.Order order = (models.Order) data;
-            // Logic to process the order...
-            return new protocol.Response("OK", "Order processed successfully", order.getOrderId());
-        } 
-        else if (data instanceof Map) {
-            Map<String, Object> orderUpdate = (Map<String, Object>) data;
-            String orderId = (String) orderUpdate.get("orderId");
-            String status = (String) orderUpdate.get("status");
-            // Update order status...
-            return new protocol.Response("OK", "Order status updated successfully", null);
+        synchronized (orderLock) {
+            try {
+                if (data instanceof models.Order) {
+                    // Handle new order placement
+                    models.Order order = (models.Order) data;
+                    String storeId = order.getStoreId();
+
+                    // Validate store exists
+                    if (!storeExists(storeId)) {
+                        return new protocol.Response("ERROR", "Store not found: " + storeId, null);
+                    }
+
+                    // Check product availability
+                    String unavailableProduct = checkProductAvailability(storeId, order.getItems());
+                    if (unavailableProduct != null) {
+                        return new protocol.Response("ERROR", "Product not available: " + unavailableProduct, null);
+                    }
+
+                    // Update product quantities
+                    updateProductQuantities(storeId, order.getItems());
+
+                    // Store the order in memory
+                    if (!orderMemory.containsKey(storeId)) {
+                        orderMemory.put(storeId, new ArrayList<>());
+                    }
+                    orderMemory.get(storeId).add(order);
+
+                    // Log the new order
+                    System.out.println("New order placed: " + order.getOrderId() + " for store: " + storeId);
+
+                    // Return success response with order ID
+                    return new protocol.Response("OK", "Order processed successfully", order.getOrderId());
+                }
+                else if (data instanceof Map) {
+                    // Handle order status update
+                    Map<String, Object> orderUpdate = (Map<String, Object>) data;
+                    String orderId = (String) orderUpdate.get("orderId");
+                    String storeId = (String) orderUpdate.get("storeId");
+                    String newStatus = (String) orderUpdate.get("status");
+
+                    if (orderId == null || storeId == null || newStatus == null) {
+                        return new protocol.Response("ERROR", "Missing required fields for order update", null);
+                    }
+
+                    // Find and update the order
+                    boolean updated = false;
+
+                    if (orderMemory.containsKey(storeId)) {
+                        for (models.Order order : orderMemory.get(storeId)) {
+                            if (order.getOrderId().equals(orderId)) {
+                                // Check if status transition is valid
+                                if (!isValidStatusTransition(order.getOrderStatus(), newStatus)) {
+                                    return new protocol.Response("ERROR", 
+                                        "Invalid status transition from " + order.getOrderStatus() + " to " + newStatus, 
+                                        null);
+                                }
+
+                                // Handle canceled orders (return products to inventory)
+                                if (newStatus.equals("CANCELED") && !order.getOrderStatus().equals("DELIVERED")) {
+                                    returnProductsToInventory(storeId, order.getItems());
+                                }
+
+                                // Update the status
+                                order.setOrderStatus(newStatus);
+                                updated = true;
+
+                                // Log the status update
+                                System.out.println("Order " + orderId + " status updated to: " + newStatus);
+                                break;
+                            }
+                        }
+                    }
+
+                    if (updated) {
+                        return new protocol.Response("OK", "Order status updated successfully", orderId);
+                    } else {
+                        return new protocol.Response("ERROR", "Order not found: " + orderId, null);
+                    }
+                }
+
+                // Invalid data type
+                return new protocol.Response("ERROR", "Invalid order data type", null);
+
+            } catch (Exception e) {
+                e.printStackTrace();
+                return new protocol.Response("ERROR", "Error processing order: " + e.getMessage(), null);
+            }
         }
-        return new protocol.Response("ERROR", "Invalid order data", null);
+    }
+
+    /**
+     * Checks if all products in an order are available in sufficient quantity
+     * and returns null if all products are available, or the name of the first unavailable product
+     */
+    private String checkProductAvailability(String storeId, List<models.Order.OrderItem> items) {
+        synchronized (productLock) {
+            List<models.Product> storeProducts = productMemory.getOrDefault(storeId, new ArrayList<>());
+
+            // Create a map for quicker product lookup
+            Map<String, models.Product> productMap = new HashMap<>();
+            for (models.Product product : storeProducts) {
+                productMap.put(product.getProductName(), product);
+            }
+
+            // Check each ordered item
+            for (models.Order.OrderItem item : items) {
+                models.Product product = productMap.get(item.getProductName());
+
+                if (product == null) {
+                    return item.getProductName();  // Product not found
+                }
+
+                if (product.getAvailableAmount() < item.getQuantity()) {
+                    return item.getProductName();  // Insufficient quantity
+                }
+            }
+
+            return null;  // All products are available
+        }
+    }
+
+    /**
+     * Updates product quantities when an order is placed
+     */
+    private void updateProductQuantities(String storeId, List<models.Order.OrderItem> items) {
+        synchronized (productLock) {
+            List<models.Product> storeProducts = productMemory.get(storeId);
+
+            if (storeProducts == null) return;
+
+            for (models.Order.OrderItem item : items) {
+                for (int i = 0; i < storeProducts.size(); i++) {
+                    models.Product product = storeProducts.get(i);
+
+                    if (product.getProductName().equals(item.getProductName())) {
+                        // Create a new product with updated quantity to maintain immutability
+                        models.Product updatedProduct = new models.Product(
+                            product.getProductName(),
+                            product.getProductType(),
+                            product.getAvailableAmount() - item.getQuantity(),
+                            product.getPrice()
+                        );
+
+                        // Update the product in the list
+                        storeProducts.set(i, updatedProduct);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns products to inventory when an order is canceled
+     */
+    private void returnProductsToInventory(String storeId, List<models.Order.OrderItem> items) {
+        synchronized (productLock) {
+            List<models.Product> storeProducts = productMemory.get(storeId);
+
+            if (storeProducts == null) return;
+
+            for (models.Order.OrderItem item : items) {
+                for (int i = 0; i < storeProducts.size(); i++) {
+                    models.Product product = storeProducts.get(i);
+
+                    if (product.getProductName().equals(item.getProductName())) {
+                        // Create a new product with updated quantity to maintain immutability
+                        models.Product updatedProduct = new models.Product(
+                            product.getProductName(),
+                            product.getProductType(),
+                            product.getAvailableAmount() + item.getQuantity(),
+                            product.getPrice()
+                        );
+
+                        // Update the product in the list
+                        storeProducts.set(i, updatedProduct);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Validates if a status transition is allowed
+     * This enforces the order state machine:
+     * PENDING -> PROCESSING -> DELIVERING -> DELIVERED
+     * PENDING/PROCESSING/DELIVERING -> CANCELED
+     */
+    private boolean isValidStatusTransition(String currentStatus, String newStatus) {
+        if (currentStatus == null || newStatus == null) {
+            return false;
+        }
+
+        // Allow any status to stay the same
+        if (currentStatus.equals(newStatus)) {
+            return true;
+        }
+
+        // Define the allowed transitions
+        switch (currentStatus) {
+            case "PENDING":
+                return newStatus.equals("PROCESSING") || newStatus.equals("CANCELED");
+            case "PROCESSING":
+                return newStatus.equals("DELIVERING") || newStatus.equals("CANCELED");
+            case "DELIVERING":
+                return newStatus.equals("DELIVERED") || newStatus.equals("CANCELED");
+            case "DELIVERED":
+                return false;  // Delivered is a final state
+            case "CANCELED":
+                return false;  // Canceled is a final state
+            default:
+                return false;
+        }
     }
 
     /**

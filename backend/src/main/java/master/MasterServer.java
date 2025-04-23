@@ -430,7 +430,12 @@ public class MasterServer {
     }
 
     public static void main(String[] args) {
-        MasterServer master = new MasterServer();
-        master.start();  // Start the Master server
+        try {
+            // Start the Master server
+            MasterServer master = new MasterServer();
+            master.start();
+        } catch (Exception e) {
+            System.err.println("Error starting Master server: " + e.getMessage());
+        }
     }
 }

@@ -66,7 +66,7 @@ public class ManagerConsole {
             String storeLogo = scanner.nextLine();
 
             // Create store object
-            models.Store store = new models.Store(storeName, latitude, longitude, foodCategory, 0, 0, storeLogo, new ArrayList<>());
+            models.Store store = new models.Store(storeName, latitude, longitude, foodCategory, 0, 0, storeLogo, new ArrayList<>(), 0.0);
 
             // Create request to add store
             Map<String, Object> operationData = new HashMap<>();

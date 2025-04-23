@@ -17,6 +17,11 @@ import mapreduce.MapTask;
 import mapreduce.ReduceTask;
 import enums.OrderStatus;
 
+import java.io.File;
+import org.json.JSONObject;
+import org.json.JSONArray;
+import utils.JsonParser;
+
 /**
  * WorkerServer represents a worker node in the distributed system.
  * It listens for tasks from the Master server, processes them,
@@ -81,6 +86,89 @@ public class WorkerServer {
             System.out.println("Warning: Error loading configuration, using default port: " + (DEFAULT_PORT + workerId));
             e.printStackTrace();
             return DEFAULT_PORT + workerId;
+        }
+    }
+
+    /**
+     * Loads sample data from JSON files
+     */
+    private void loadSampleData() {
+        try {
+            // Define the directory where sample store JSON files are located
+            String sampleDataDir = System.getProperty("user.dir") + "/sample-data/stores";
+            File dataDir = new File(sampleDataDir);
+
+            // Check if directory exists
+            if (!dataDir.exists() || !dataDir.isDirectory()) {
+                System.out.println("Sample data directory not found: " + sampleDataDir);
+                return;
+            }
+
+            // Process each JSON file in the directory
+            File[] jsonFiles = dataDir.listFiles((dir, name) -> name.toLowerCase().endsWith(".json"));
+
+            if (jsonFiles == null || jsonFiles.length == 0) {
+                System.out.println("No sample JSON files found in " + sampleDataDir);
+                return;
+            }
+
+            // Process each store file
+            for (File jsonFile : jsonFiles) {
+                try {
+                    // Use JsonParser to load the store data
+                    JSONObject storeJson = utils.JsonParser.parseJsonFile(jsonFile.getPath());
+
+                    // Extract store details from JSON
+                    String storeName = storeJson.getString("storeName");
+                    double latitude = storeJson.getDouble("latitude");
+                    double longitude = storeJson.getDouble("longitude");
+                    String foodCategory = storeJson.getString("foodCategory");
+                    int stars = storeJson.getInt("stars");
+                    int noOfVotes = storeJson.getInt("noOfVotes");
+                    String storeLogo = storeJson.getString("storeLogo");
+                    double revenue = storeJson.optDouble("totalRevenue", 0.0);
+
+                    // Create store object
+                    models.Store store = new models.Store(
+                        storeName, latitude, longitude, foodCategory, 
+                        stars, noOfVotes, storeLogo, new ArrayList<>(), revenue);
+
+                    // Add products if they exist in the JSON
+                    if (storeJson.has("Products")) {
+                        JSONArray productsArray = storeJson.getJSONArray("Products");
+                        List<models.Product> products = new ArrayList<>();
+
+                        for (int i = 0; i < productsArray.length(); i++) {
+                            JSONObject productJson = productsArray.getJSONObject(i);
+
+                            String productName = productJson.getString("ProductName");
+                            String productType = productJson.getString("ProductType");
+                            int availableAmount = productJson.getInt("AvailableAmount");
+                            double price = productJson.getDouble("Price");
+
+                            products.add(new models.Product(productName, productType, availableAmount, price));
+                        }
+
+                        // Add products to store
+                        store.setProducts(products);
+                    }
+
+                    // Add store to memory
+                    synchronized (storeLock) {
+                        storeMemory.put(storeName, store);
+                        productMemory.put(storeName, new ArrayList<>(store.getProducts()));
+                    }
+
+                    System.out.println("Loaded store: " + storeName + " with " + 
+                                     store.getProducts().size() + " products");
+
+                } catch (Exception e) {
+                    System.err.println("Error loading store from " + jsonFile + ": " + e.getMessage());
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("Error loading sample data: " + e.getMessage());
+            e.printStackTrace();
         }
     }
 
@@ -998,8 +1086,7 @@ public class WorkerServer {
                 for (List<models.Order> orderList : orderMemory.values()) {
                     for (models.Order order : orderList) {
                         // Skip canceled or failed orders
-                        if ("CANCELED".equals(order.getOrderStatus()) || 
-                            "FAILED".equals(order.getOrderStatus())) {
+                        if ("CANCELED".equals(order.getOrderStatus()) || "FAILED".equals(order.getOrderStatus())) {
                             continue;
                         }
 
@@ -1039,8 +1126,7 @@ public class WorkerServer {
             }
 
             // Sort by total sales (highest first)
-            salesDetails.sort((a, b) -> 
-                Double.compare((Double)b.get("totalSales"), (Double)a.get("totalSales")));
+            salesDetails.sort((a, b) -> Double.compare((Double)b.get("totalSales"), (Double)a.get("totalSales")));
 
             // Add the sorted list to the result
             analysisResult.put("salesByProduct", salesDetails);
@@ -1066,20 +1152,32 @@ public class WorkerServer {
      * Main entry point for running a worker server.
      */
     public static void main(String[] args) {
-        int workerId = 0;
-        WorkerServer worker0 = new WorkerServer(workerId);
-        worker0.start();
+        try {
+            // Start multiple worker servers based on config
+            Properties config = new Properties();
+            try (InputStream input = WorkerServer.class.getClassLoader().getResourceAsStream("config.properties")) {
+                config.load(input);
+            } catch (IOException e) {
+                System.err.println("Unable to load configuration: " + e.getMessage());
+            }
 
-        WorkerServer worker1 = new WorkerServer(workerId + 1);
-        worker1.start();
+            // Get the worker servers count from the config file
+            int workerCount = Integer.parseInt(config.getProperty("worker.count", "5"));
 
-        WorkerServer worker2 = new WorkerServer(workerId + 2);
-        worker2.start();
-
-        WorkerServer worker3 = new WorkerServer(workerId + 3);
-        worker3.start();
-
-        WorkerServer worker4 = new WorkerServer(workerId + 4);
-        worker4.start();
+            for (int i = 0; i < workerCount; i++) {
+                final int workerId = i;
+                new Thread(() -> {
+                    try {
+                        WorkerServer worker = new WorkerServer(workerId);
+                        worker.loadSampleData();  // Call instance method on the instance
+                        worker.start();
+                    } catch (Exception e) {
+                        System.err.println("Error starting worker " + workerId + ": " + e.getMessage());
+                    }
+                }).start();
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
 }

@@ -36,13 +36,23 @@ The project is organized into several modules:
    ```
    git clone https://github.com/Thanos-png/food-delivery-system.git
    ```
-2. **Build the backend**:
-   Navigate to the `backend` directory and run:
+2. **Build the Project**:
+   Build the common module first (since backend depends on it):
    ```
+   cd common
    mvn clean install
    ```
+   Then build the backend by running:
+   ```
+   cd ../backend
+   mvn clean install
+   cd ..
+   ```
 3. **Run the Master server**:
-   Execute the `MasterServer` class to start the backend server.
+   From the food-delivery-system directory run:
+   ```
+   java -cp backend/target/backend-1.0-SNAPSHOT.jar:backend/target/dependency/*:common/target/common-1.0-SNAPSHOT.jar master.MasterServer
+   ```
 4. **Run the Manager Console**:
    Execute the `ManagerConsole` class to manage stores and products.
 5. **Run the Android Client**:

@@ -5,13 +5,11 @@ import org.json.JSONObject;
 import models.Product;
 import models.Store;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * DataLoader is a utility class for loading sample data from JSON files
@@ -25,31 +23,48 @@ public class DataLoader {
      */
     public static List<Store> loadStoresFromDirectory(String directoryPath) {
         List<Store> stores = new ArrayList<>();
-
-        try (Stream<Path> paths = Files.walk(Paths.get(directoryPath))) {
-            // Get all JSON files in the directory
-            List<Path> jsonFiles = paths
-                    .filter(Files::isRegularFile)
-                    .filter(path -> path.toString().endsWith(".json"))
-                    .collect(Collectors.toList());
-
-            // Process each JSON file
-            for (Path jsonFile : jsonFiles) {
-                try {
-                    Store store = loadStoreFromFile(jsonFile.toString());
-                    if (store != null) {
-                        stores.add(store);
-                        System.out.println("Loaded store: " + store.getStoreName());
-                    }
-                } catch (Exception e) {
-                    System.err.println("Error loading store from " + jsonFile + ": " + e.getMessage());
+        File directory = new File(directoryPath);
+        
+        // Check if directory exists and is actually a directory
+        if (!directory.exists() || !directory.isDirectory()) {
+            System.err.println("Error: " + directoryPath + " is not a valid directory");
+            return stores;
+        }
+        
+        // Get all JSON files using File class instead of streams
+        List<File> jsonFiles = new ArrayList<>();
+        findJsonFiles(directory, jsonFiles);
+        
+        // Process each JSON file
+        for (File jsonFile : jsonFiles) {
+            try {
+                Store store = loadStoreFromFile(jsonFile.getAbsolutePath());
+                if (store != null) {
+                    stores.add(store);
+                    System.out.println("Loaded store: " + store.getStoreName());
+                }
+            } catch (Exception e) {
+                System.err.println("Error loading store from " + jsonFile + ": " + e.getMessage());
+            }
+        }
+        
+        return stores;
+    }
+    
+    /**
+     * Helper method to recursively find all JSON files in a directory
+     */
+    private static void findJsonFiles(File directory, List<File> jsonFiles) {
+        File[] files = directory.listFiles();
+        if (files != null) {
+            for (File file : files) {
+                if (file.isFile() && file.getName().toLowerCase().endsWith(".json")) {
+                    jsonFiles.add(file);
+                } else if (file.isDirectory()) {
+                    findJsonFiles(file, jsonFiles);
                 }
             }
-        } catch (IOException e) {
-            System.err.println("Error accessing directory " + directoryPath + ": " + e.getMessage());
         }
-
-        return stores;
     }
 
     /**

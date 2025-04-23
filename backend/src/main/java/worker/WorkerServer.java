@@ -90,82 +90,34 @@ public class WorkerServer {
     }
 
     /**
-     * Loads sample data from JSON files
+     * Loads sample data from JSON files into memory.
      */
     private void loadSampleData() {
         try {
             // Define the directory where sample store JSON files are located
             String sampleDataDir = System.getProperty("user.dir") + "/sample-data/stores";
-            File dataDir = new File(sampleDataDir);
+
+            // Use DataLoader to load all stores from the directory
+            List<Store> stores = utils.DataLoader.loadStoresFromDirectory(sampleDataDir);
 
             // Check if directory exists
-            if (!dataDir.exists() || !dataDir.isDirectory()) {
-                System.out.println("Sample data directory not found: " + sampleDataDir);
+            if (stores.isEmpty()) {
+                System.out.println("No stores loaded from " + sampleDataDir);
                 return;
             }
 
-            // Process each JSON file in the directory
-            File[] jsonFiles = dataDir.listFiles((dir, name) -> name.toLowerCase().endsWith(".json"));
-
-            if (jsonFiles == null || jsonFiles.length == 0) {
-                System.out.println("No sample JSON files found in " + sampleDataDir);
-                return;
-            }
-
-            // Process each store file
-            for (File jsonFile : jsonFiles) {
-                try {
-                    // Use JsonParser to load the store data
-                    JSONObject storeJson = utils.JsonParser.parseJsonFile(jsonFile.getPath());
-
-                    // Extract store details from JSON
-                    String storeName = storeJson.getString("storeName");
-                    double latitude = storeJson.getDouble("latitude");
-                    double longitude = storeJson.getDouble("longitude");
-                    String foodCategory = storeJson.getString("foodCategory");
-                    int stars = storeJson.getInt("stars");
-                    int noOfVotes = storeJson.getInt("noOfVotes");
-                    String storeLogo = storeJson.getString("storeLogo");
-                    double revenue = storeJson.optDouble("totalRevenue", 0.0);
-
-                    // Create store object
-                    models.Store store = new models.Store(
-                        storeName, latitude, longitude, foodCategory, 
-                        stars, noOfVotes, storeLogo, new ArrayList<>(), revenue);
-
-                    // Add products if they exist in the JSON
-                    if (storeJson.has("Products")) {
-                        JSONArray productsArray = storeJson.getJSONArray("Products");
-                        List<models.Product> products = new ArrayList<>();
-
-                        for (int i = 0; i < productsArray.length(); i++) {
-                            JSONObject productJson = productsArray.getJSONObject(i);
-
-                            String productName = productJson.getString("ProductName");
-                            String productType = productJson.getString("ProductType");
-                            int availableAmount = productJson.getInt("AvailableAmount");
-                            double price = productJson.getDouble("Price");
-
-                            products.add(new models.Product(productName, productType, availableAmount, price));
-                        }
-
-                        // Add products to store
-                        store.setProducts(products);
-                    }
-
-                    // Add store to memory
-                    synchronized (storeLock) {
-                        storeMemory.put(storeName, store);
-                        productMemory.put(storeName, new ArrayList<>(store.getProducts()));
-                    }
-
-                    System.out.println("Loaded store: " + storeName + " with " + 
-                                     store.getProducts().size() + " products");
-
-                } catch (Exception e) {
-                    System.err.println("Error loading store from " + jsonFile + ": " + e.getMessage());
+            // Add each store to memory
+            for (Store store : stores) {
+                synchronized (storeLock) {
+                    storeMemory.put(store.getStoreName(), store);
+                    productMemory.put(store.getStoreName(), new ArrayList<>(store.getProducts()));
                 }
+
+                System.out.println("Loaded store: " + store.getStoreName() + " with " + 
+                                 store.getProducts().size() + " products");
             }
+
+            System.out.println("Successfully loaded " + stores.size() + " stores with sample data");
         } catch (Exception e) {
             System.err.println("Error loading sample data: " + e.getMessage());
             e.printStackTrace();

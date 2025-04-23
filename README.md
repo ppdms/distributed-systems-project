@@ -42,21 +42,39 @@ The project is organized into several modules:
    cd common
    mvn clean install
    ```
-   Then build the backend by running:
+   Build the backend:
    ```
    cd ../backend
    mvn clean install
    cd ..
    ```
-3. **Run the Master server**:
-   From the food-delivery-system directory run:
+   Copy dependencies to this directory:
+   ```
+   mkdir -p /home/thanos/DATA/ProgrammingStuff/Java/distributed-systems/food-delivery-system/backend/target/dependency
+   mvn dependency:copy-dependencies -DoutputDirectory=backend/target/dependency -f backend/pom.xml
+   ```
+3. **Run the Worker server**:
+   Start the worker server first (it will start 5 worker instances based on config):
+   ```
+   java -cp backend/target/backend-1.0-SNAPSHOT.jar:backend/target/dependency/*:common/target/common-1.0-SNAPSHOT.jar worker.WorkerServer
+   ```
+4. **Run the Master server**:
+   In an other CLI session start the master server from the food-delivery-system directory:
    ```
    java -cp backend/target/backend-1.0-SNAPSHOT.jar:backend/target/dependency/*:common/target/common-1.0-SNAPSHOT.jar master.MasterServer
    ```
-4. **Run the Manager Console**:
+5. **Run the Manager Console**:
    Execute the `ManagerConsole` class to manage stores and products.
-5. **Run the Android Client**:
+6. **Run the Android Client**:
    Open the Android project in Android Studio and run the application on an emulator or physical device.
+
+## Common Erros
+1. **java.net.BindException: Address already in use**
+   Fix: Run the following commands, replace [PID] with the actual number
+   ```
+   ps aux | grep WorkerServer
+   kill -9 [PID]
+   ```
 
 ## Contributing
 Contributions are welcome! Please submit a pull request or open an issue for any enhancements or bug fixes.

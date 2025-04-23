@@ -1,36 +1,36 @@
 {
-  "StoreName": "Pizza Fan",
-  "Latitude": 37.9932963,
-  "Longitude": 23.733413,
-  "FoodCategory": "pizzeria",
-  "Stars": 4,
-  "NoOfVotes": 25,
-  "StoreLogo": "/sample-data/stores/images/pizza_fan_logo.png",
-  "Products": [
+  "storeName": "Pizza Fan",
+  "latitude": 37.9932963,
+  "longitude": 23.733413,
+  "foodCategory": "pizzeria",
+  "stars": 4,
+  "noOfVotes": 25,
+  "storeLogo": "/sample-data/stores/images/pizza_fan_logo.png",
+  "products": [
     {
-      "ProductName": "Margherita",
-      "ProductType": "pizza",
-      "Available Amount": 300,
-      "Price": 8.5
+      "productName": "Margherita",
+      "productType": "pizza",
+      "availableAmount": 300,
+      "price": 8.5
     },
     {
-      "ProductName": "Pepperoni",
-      "ProductType": "pizza",
-      "Available Amount": 200,
-      "Price": 10.0
+      "productName": "Pepperoni",
+      "productType": "pizza",
+      "availableAmount": 200,
+      "price": 10.0
     },
     {
-      "ProductName": "Vegetarian",
-      "ProductType": "pizza",
-      "Available Amount": 150,
-      "Price": 9.0
+      "productName": "Vegetarian",
+      "productType": "pizza",
+      "availableAmount": 150,
+      "price": 9.0
     },
     {
-      "ProductName": "Cheese Burst",
-      "ProductType": "pizza",
-      "Available Amount": 100,
-      "Price": 11.0
+      "productName": "Cheese Burst",
+      "productType": "pizza",
+      "availableAmount": 100,
+      "price": 11.0
     }
   ],
-  "Revenue": 22460.0
+  "totalRevenue": 22460.0
 }

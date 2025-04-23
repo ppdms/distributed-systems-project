@@ -24,22 +24,23 @@ public class DataLoader {
     public static List<Store> loadStoresFromDirectory(String directoryPath) {
         List<Store> stores = new ArrayList<>();
         File directory = new File(directoryPath);
-        
+
         // Check if directory exists and is actually a directory
         if (!directory.exists() || !directory.isDirectory()) {
             System.err.println("Error: " + directoryPath + " is not a valid directory");
             return stores;
         }
-        
+
         // Get all JSON files using File class instead of streams
         List<File> jsonFiles = new ArrayList<>();
         findJsonFiles(directory, jsonFiles);
-        
+
         // Process each JSON file
         for (File jsonFile : jsonFiles) {
             try {
                 Store store = loadStoreFromFile(jsonFile.getAbsolutePath());
                 if (store != null) {
+                    // Add store to the list
                     stores.add(store);
                     System.out.println("Loaded store: " + store.getStoreName());
                 }
@@ -47,10 +48,10 @@ public class DataLoader {
                 System.err.println("Error loading store from " + jsonFile + ": " + e.getMessage());
             }
         }
-        
+
         return stores;
     }
-    
+
     /**
      * Helper method to recursively find all JSON files in a directory
      */
@@ -84,23 +85,23 @@ public class DataLoader {
         int stars = storeJson.getInt("stars");
         int noOfVotes = storeJson.getInt("noOfVotes");
         String storeLogo = storeJson.getString("storeLogo");
-        double totalRevenue = storeJson.optDouble("totalRevenue", 0.0);
 
         // Process products
         List<Product> products = new ArrayList<>();
-        if (storeJson.has("Products")) {
-            JSONArray productsArray = storeJson.getJSONArray("Products");
+        if (storeJson.has("products")) {
+            JSONArray productsArray = storeJson.getJSONArray("products");
             for (int i = 0; i < productsArray.length(); i++) {
                 JSONObject productJson = productsArray.getJSONObject(i);
 
-                String productName = productJson.getString("ProductName");
-                String productType = productJson.getString("ProductType");
-                int availableAmount = productJson.getInt("Available Amount");
-                double price = productJson.getDouble("Price");
+                String productName = productJson.getString("productName");
+                String productType = productJson.getString("productType");
+                int availableAmount = productJson.getInt("availableAmount");
+                double price = productJson.getDouble("price");
 
                 products.add(new Product(productName, productType, availableAmount, price));
             }
         }
+        double totalRevenue = storeJson.optDouble("totalRevenue", 0.0);
 
         return new Store(storeName, latitude, longitude, foodCategory, stars, noOfVotes, storeLogo, products, totalRevenue);
     }

@@ -15,6 +15,7 @@ import models.Product;
 import models.Order;
 import mapreduce.MapTask;
 import mapreduce.ReduceTask;
+import enums.OrderStatus;
 
 /**
  * WorkerServer represents a worker node in the distributed system.
@@ -771,6 +772,15 @@ public class WorkerServer {
                     // Update product quantities
                     updateProductQuantities(storeId, order.getItems());
 
+                    // Update store revenue
+                    synchronized(storeLock) {
+                        models.Store store = storeMemory.get(storeId);
+                        if (store != null) {
+                            store.addRevenue(order.getTotalAmount());
+                            System.out.println("Updated revenue for store " + storeId + ": + " + order.getTotalAmount());
+                        }
+                    }
+
                     // Store the order in memory
                     if (!orderMemory.containsKey(storeId)) {
                         orderMemory.put(storeId, new ArrayList<>());
@@ -788,10 +798,18 @@ public class WorkerServer {
                     Map<String, Object> orderUpdate = (Map<String, Object>) data;
                     String orderId = (String) orderUpdate.get("orderId");
                     String storeId = (String) orderUpdate.get("storeId");
-                    String newStatus = (String) orderUpdate.get("status");
+                    String newStatusStr = (String) orderUpdate.get("status");
 
-                    if (orderId == null || storeId == null || newStatus == null) {
+                    if (orderId == null || storeId == null || newStatusStr == null) {
                         return new protocol.Response("ERROR", "Missing required fields for order update", null);
+                    }
+
+                    // Convert the string to enum
+                    enums.OrderStatus newStatusEnum;
+                    try {
+                        newStatusEnum = enums.OrderStatus.valueOf(newStatusStr);
+                    } catch (IllegalArgumentException e) {
+                        return new protocol.Response("ERROR", "Invalid order status: " + newStatusStr, null);
                     }
 
                     // Find and update the order
@@ -801,21 +819,21 @@ public class WorkerServer {
                         for (models.Order order : orderMemory.get(storeId)) {
                             if (order.getOrderId().equals(orderId)) {
                                 // Check if status transition is valid
-                                if (!isValidStatusTransition(order.getOrderStatus(), newStatus)) {
-                                    return new protocol.Response("ERROR", "Invalid status transition from " + order.getOrderStatus().toString() + " to " + newStatus, null);
+                                if (!isValidStatusTransition(order.getOrderStatus(), newStatusEnum)) {
+                                    return new protocol.Response("ERROR", "Invalid status transition from " + order.getOrderStatus().toString() + " to " + newStatusEnum.getStatus(), null);
                                 }
 
                                 // Handle canceled orders (return products to inventory)
-                                if (newStatus.equals("CANCELED") && !order.getOrderStatus().equals("DELIVERED")) {
+                                if (newStatusEnum == enums.OrderStatus.CANCELLED && order.getOrderStatus() != enums.OrderStatus.DELIVERED) {
                                     returnProductsToInventory(storeId, order.getItems());
                                 }
 
                                 // Update the status
-                                order.setOrderStatus(newStatus);
+                                order.setOrderStatus(newStatusEnum);
                                 updated = true;
 
                                 // Log the status update
-                                System.out.println("Order " + orderId + " status updated to: " + newStatus);
+                                System.out.println("Order " + orderId + " status updated to: " + newStatusEnum.getStatus());
                                 break;
                             }
                         }
@@ -937,7 +955,7 @@ public class WorkerServer {
      * PENDING -> PROCESSING -> DELIVERING -> DELIVERED
      * PENDING/PROCESSING/DELIVERING -> CANCELED
      */
-    private boolean isValidStatusTransition(String currentStatus, String newStatus) {
+    private boolean isValidStatusTransition(enums.OrderStatus currentStatus, enums.OrderStatus newStatus) {
         if (currentStatus == null || newStatus == null) {
             return false;
         }
@@ -949,16 +967,16 @@ public class WorkerServer {
 
         // Define the allowed transitions
         switch (currentStatus) {
-            case "PENDING":
-                return newStatus.equals("PROCESSING") || newStatus.equals("CANCELED");
-            case "PROCESSING":
-                return newStatus.equals("DELIVERING") || newStatus.equals("CANCELED");
-            case "DELIVERING":
-                return newStatus.equals("DELIVERED") || newStatus.equals("CANCELED");
-            case "DELIVERED":
+            case PENDING:
+                return newStatus == enums.OrderStatus.CONFIRMED || newStatus == enums.OrderStatus.CANCELLED;
+            case CONFIRMED:
+                return newStatus == enums.OrderStatus.SHIPPED || newStatus == enums.OrderStatus.CANCELLED;
+            case SHIPPED:
+                return newStatus == enums.OrderStatus.DELIVERED || newStatus == enums.OrderStatus.CANCELLED;
+            case DELIVERED:
                 return false;  // Delivered is a final state
-            case "CANCELED":
-                return false;  // Canceled is a final state
+            case CANCELLED:
+                return false;  // Cancelled is a final state
             default:
                 return false;
         }

@@ -130,12 +130,14 @@ public class WorkerHandler {
             // For MapReduce map tasks, select based on task ID for even distribution
             if (requestType.equals("MAP_TASK") && requestData instanceof mapreduce.MapTask) {
                 mapreduce.MapTask mapTask = (mapreduce.MapTask) requestData;
+                // Use task ID for hashing
                 return Math.abs(mapTask.getTaskId().hashCode() % workerSize);
             }
 
             // For MapReduce reduce tasks, use a similar approach
             else if (requestType.equals("REDUCE_TASK") && requestData instanceof mapreduce.ReduceTask) {
                 mapreduce.ReduceTask reduceTask = (mapreduce.ReduceTask) requestData;
+                // Use task ID for hashing
                 return Math.abs(reduceTask.getTaskId().hashCode() % workerSize);
             }
 
@@ -144,6 +146,7 @@ public class WorkerHandler {
                 Map<String, Object> operationData = (Map<String, Object>) req.getData();
                 String storeName = (String) operationData.get("storeName");
                 if (storeName != null) {
+                    // Use store name for hashing
                     return Math.abs(storeName.hashCode() % workerSize);
                 }
                 // If no storeName, use operation type for hashing
@@ -156,6 +159,7 @@ public class WorkerHandler {
                 Map<String, Object> operationData = (Map<String, Object>) req.getData();
                 String storeName = (String) operationData.get("storeName");
                 if (storeName != null) {
+                    // Use store name for hashing
                     return Math.abs(storeName.hashCode() % workerSize);
                 }
             }
@@ -163,6 +167,7 @@ public class WorkerHandler {
             // Query operations can be distributed more evenly
             else if (requestType.equals("QUERY_OPERATION")) {
                 String query = (String) req.getData();
+                // Use query string for hashing
                 return Math.abs(query.hashCode() % workerSize);
             }
 
@@ -172,6 +177,7 @@ public class WorkerHandler {
                     Map<String, Object> orderData = (Map<String, Object>) requestData;
                     String storeId = (String) orderData.get("storeId");
                     if (storeId != null) {
+                        // Use store ID for hashing
                         return Math.abs(storeId.hashCode() % workerSize);
                     }
                 }

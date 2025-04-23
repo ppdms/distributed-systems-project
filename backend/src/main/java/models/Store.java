@@ -11,8 +11,9 @@ public class Store {
     private int noOfVotes;
     private String storeLogo;
     private List<Product> products;
+    private double totalRevenue;
 
-    public Store(String storeName, double latitude, double longitude, String foodCategory, int stars, int noOfVotes, String storeLogo, List<Product> products) {
+    public Store(String storeName, double latitude, double longitude, String foodCategory, int stars, int noOfVotes, String storeLogo, List<Product> products, double totalRevenue) {
         this.storeName = storeName;
         this.latitude = latitude;
         this.longitude = longitude;
@@ -21,6 +22,7 @@ public class Store {
         this.noOfVotes = noOfVotes;
         this.storeLogo = storeLogo;
         this.products = products;
+        this.totalRevenue = totalRevenue;
     }
 
     public String getStoreName() {
@@ -55,6 +57,10 @@ public class Store {
         return products;
     }
 
+    public double getTotalRevenue() {
+        return totalRevenue;
+    }
+
     public void setStoreName(String storeName) {
         this.storeName = storeName;
     }
@@ -85,5 +91,13 @@ public class Store {
 
     public void setProducts(List<Product> products) {
         this.products = products;
+    }
+
+    public void setTotalRevenue(double totalRevenue) {
+        this.totalRevenue = totalRevenue;
+    }
+
+    public void addRevenue(double amount) {
+        this.totalRevenue += amount;
     }
 }

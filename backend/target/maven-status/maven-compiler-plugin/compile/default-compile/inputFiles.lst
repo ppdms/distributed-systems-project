@@ -14,5 +14,7 @@
 /home/thanos/DATA/ProgrammingStuff/Java/distributed-systems/food-delivery-system/backend/src/main/java/mapreduce/MapReduceFramework.java
 /home/thanos/DATA/ProgrammingStuff/Java/distributed-systems/food-delivery-system/backend/src/main/java/mapreduce/Reducer.java
 /home/thanos/DATA/ProgrammingStuff/Java/distributed-systems/food-delivery-system/backend/src/main/java/utils/JsonParser.java
+/home/thanos/DATA/ProgrammingStuff/Java/distributed-systems/food-delivery-system/backend/src/main/java/mapreduce/StoreFilterReducer.java
+/home/thanos/DATA/ProgrammingStuff/Java/distributed-systems/food-delivery-system/backend/src/main/java/mapreduce/StoreFilterMapper.java
 /home/thanos/DATA/ProgrammingStuff/Java/distributed-systems/food-delivery-system/backend/src/main/java/enums/PriceCategory.java
 /home/thanos/DATA/ProgrammingStuff/Java/distributed-systems/food-delivery-system/backend/src/main/java/models/Store.java

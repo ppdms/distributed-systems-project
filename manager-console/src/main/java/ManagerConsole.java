@@ -43,9 +43,50 @@ public class ManagerConsole {
     }
 
     private static void addStore(Scanner scanner) {
-        // Implementation for adding a store
-        System.out.println("Adding a store...");
-        // Logic to connect to Master and send store data
+        try {
+            // Create socket connection to the master server
+            Socket socket = new Socket(MASTER_ADDRESS, MASTER_PORT);
+            ObjectOutputStream out = new ObjectOutputStream(socket.getOutputStream());
+            ObjectInputStream in = new ObjectInputStream(socket.getInputStream());
+
+            // Prompt user for store details
+            System.out.println("Choose a store name:");
+            String storeName = scanner.nextLine();
+
+            System.out.println("Choose a latitude:");
+            double latitude = Double.parseDouble(scanner.nextLine());
+
+            System.out.println("Choose a longitude:");
+            double longitude = Double.parseDouble(scanner.nextLine());
+
+            System.out.println("Choose a food category:");
+            String foodCategory = scanner.nextLine();
+
+            System.out.println("Choose a store logo:");
+            String storeLogo = scanner.nextLine();
+
+            // Create store object
+            models.Store store = new models.Store(storeName, latitude, longitude, foodCategory, 0, 0, storeLogo, new ArrayList<>());
+
+            // Create request to add store
+            Map<String, Object> operationData = new HashMap<>();
+            operationData.put("operation", "ADD");
+            operationData.put("storeName", storeName);
+            operationData.put("store", store);
+
+            protocol.Request request = new protocol.Request("STORE_OPERATION", operationData);
+
+            // Send request to master server
+            out.writeObject(request);
+
+            // Receive response from master server
+            protocol.Response response = (protocol.Response) in.readObject();
+            System.out.println("Response: " + response.getStatus() + " - " + response.getMessage());
+
+            socket.close();
+        } catch (Exception e) {
+            System.out.println("Error adding store: " + e.getMessage());
+        }
     }
 
     private static void removeStore(Scanner scanner) {

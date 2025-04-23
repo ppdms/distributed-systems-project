@@ -802,9 +802,7 @@ public class WorkerServer {
                             if (order.getOrderId().equals(orderId)) {
                                 // Check if status transition is valid
                                 if (!isValidStatusTransition(order.getOrderStatus(), newStatus)) {
-                                    return new protocol.Response("ERROR", 
-                                        "Invalid status transition from " + order.getOrderStatus() + " to " + newStatus, 
-                                        null);
+                                    return new protocol.Response("ERROR", "Invalid status transition from " + order.getOrderStatus().toString() + " to " + newStatus, null);
                                 }
 
                                 // Handle canceled orders (return products to inventory)

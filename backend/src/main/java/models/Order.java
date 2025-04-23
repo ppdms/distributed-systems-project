@@ -1,6 +1,7 @@
 package models;
 
 import java.util.List;
+import enums.OrderStatus;
 
 public class Order {
     private String orderId;
@@ -8,9 +9,9 @@ public class Order {
     private String storeId;
     private List<OrderItem> items;
     private double totalAmount;
-    private String orderStatus;
+    private OrderStatus orderStatus;
 
-    public Order(String orderId, String customerId, String storeId, List<OrderItem> items, double totalAmount, String orderStatus) {
+    public Order(String orderId, String customerId, String storeId, List<OrderItem> items, double totalAmount, OrderStatus orderStatus) {
         this.orderId = orderId;
         this.customerId = customerId;
         this.storeId = storeId;
@@ -39,11 +40,11 @@ public class Order {
         return totalAmount;
     }
 
-    public String getOrderStatus() {
+    public OrderStatus getOrderStatus() {
         return orderStatus;
     }
 
-    public void setOrderStatus(String orderStatus) {
+    public void setOrderStatus(OrderStatus orderStatus) {
         this.orderStatus = orderStatus;
     }
 

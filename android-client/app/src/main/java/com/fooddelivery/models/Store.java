@@ -7,12 +7,12 @@ public class Store {
     private double latitude;
     private double longitude;
     private String foodCategory;
-    private int stars;
+    private double stars;
     private int noOfVotes;
     private String storeLogo;
     private List<Product> products;
 
-    public Store(String storeName, double latitude, double longitude, String foodCategory, int stars, int noOfVotes, String storeLogo, List<Product> products) {
+    public Store(String storeName, double latitude, double longitude, String foodCategory, double stars, int noOfVotes, String storeLogo, List<Product> products) {
         this.storeName = storeName;
         this.latitude = latitude;
         this.longitude = longitude;
@@ -39,7 +39,7 @@ public class Store {
         return foodCategory;
     }
 
-    public int getStars() {
+    public double getStars() {
         return stars;
     }
 

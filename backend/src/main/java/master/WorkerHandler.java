@@ -94,6 +94,27 @@ public class WorkerHandler {
 
         synchronized (workerMapLock) {
             worker = workerConnections.get(workerId);
+
+            // If selected worker is not available, try to reconnect
+            if (worker == null) {
+                try {
+                    reconnectToWorker(workerId);
+                    worker = workerConnections.get(workerId);
+                } catch (IOException e) {
+                    System.err.println("Failed to reconnect to worker " + workerId + ": " + e.getMessage());
+                }
+
+                // If reconnection failed, try the next available worker
+                if (worker == null) {
+                    for (Integer id : workerConnections.keySet()) {
+                        worker = workerConnections.get(id);
+                        if (worker != null) {
+                            workerId = id;
+                            break;
+                        }
+                    }
+                }
+            }
         }
 
         if (worker == null) {
@@ -104,13 +125,40 @@ public class WorkerHandler {
             return worker.sendRequest(request);
         } catch (IOException e) {
             // If there's an error with this worker, try another one
-            workerConnections.remove(workerId);
+            synchronized (workerMapLock) {
+                workerConnections.remove(workerId);
+            }
             if (!workerConnections.isEmpty()) {
                 return processRequest(request);
             } else {
                 return new protocol.Response("ERROR", "All workers failed", null);
             }
         }
+    }
+
+    /**
+     * Attempts to reconnect to a worker that has been disconnected
+     */
+    private void reconnectToWorker(int workerId) throws IOException {
+        String workerHost = config.getProperty("worker.host", "localhost");
+        int workerPort = Integer.parseInt(config.getProperty("worker." + workerId + ".port", 
+                         String.valueOf(Integer.parseInt(config.getProperty("worker.base.port", "8090")) + workerId)));
+
+        // Connect to the worker
+        Socket socket = new Socket(workerHost, workerPort);
+        WorkerConnection connection = new WorkerConnection(workerId, socket);
+
+        // Add to active connections
+        synchronized (workerMapLock) {
+            workerConnections.put(workerId, connection);
+        }
+
+        // Start a thread to handle communication with this worker
+        Thread workerThread = new Thread(connection);
+        workerThread.setName("Worker-" + workerId + "-Handler");
+        workerThread.start();
+
+        System.out.println("Reconnected to worker " + workerId + " at " + workerHost + ":" + workerPort);
     }
 
     /**

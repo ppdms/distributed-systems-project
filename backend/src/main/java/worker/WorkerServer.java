@@ -707,6 +707,8 @@ public class WorkerServer {
         storeMap.put("stars", store.getStars());
         storeMap.put("noOfVotes", store.getNoOfVotes());
         storeMap.put("storeLogo", store.getStoreLogo());
+        storeMap.put("products", store.getProducts());
+        storeMap.put("totalRevenue", store.getTotalRevenue());
         return storeMap;
     }
 

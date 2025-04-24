@@ -9,7 +9,7 @@ The project is organized into several modules:
 - **backend**: Contains the server-side implementation, including the Master and Worker components, MapReduce framework, and data models.
 - **manager-console**: A console application for managers to manage stores and generate reports.
 - **android-client**: An Android application that serves as the user interface for customers to interact with the food delivery system.
-- **common**: Contains shared data transfer objects (DTOs) and protocol definitions for communication between clients and servers.
+- **common**: Contains protocol definitions for communication between clients and servers.
 - **dummy-client**: A simple client application for testing purposes.
 - **sample-data**: Contains sample store data and images for testing the application.
 
@@ -27,8 +27,8 @@ The project is organized into several modules:
 - Rate stores based on customer experience.
 
 ## Technologies Used
-- **Backend**: Java, TCP Sockets, MapReduce framework.
-- **Frontend**: Android, Java.
+- **Backend**: TCP Sockets, MapReduce framework.
+- **Frontend**: Android.
 - **Build Tools**: Maven for backend and Gradle for Android client.
 
 ## Getting Started
@@ -45,6 +45,11 @@ The project is organized into several modules:
    Build the backend:
    ```
    cd ../backend
+   mvn clean install
+   ```
+   Build the manager console:
+   ```
+   cd ../manager-console
    mvn clean install
    cd ..
    ```

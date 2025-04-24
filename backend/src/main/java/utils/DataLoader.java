@@ -82,7 +82,7 @@ public class DataLoader {
         double latitude = storeJson.getDouble("latitude");
         double longitude = storeJson.getDouble("longitude");
         String foodCategory = storeJson.getString("foodCategory");
-        int stars = storeJson.getInt("stars");
+        double stars = storeJson.getInt("stars");
         int noOfVotes = storeJson.getInt("noOfVotes");
         String storeLogo = storeJson.getString("storeLogo");
 

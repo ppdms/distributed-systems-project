@@ -1,17 +1,28 @@
 package main.java;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.net.Socket;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Scanner;
 
+/*
+ * ManagerConsole is a command-line interface for managing food delivery stores.
+ * It allows the user(manager) to add/remove stores and products, and view sales.
+ */
 public class ManagerConsole {
-    private static final String MASTER_ADDRESS = "localhost"; // Master server address
-    private static final int MASTER_PORT = 12345; // Master server port
+    private static final String MASTER_ADDRESS = "localhost";  // Master server address
+    private static final int MASTER_PORT = 8080;  // Master server port
 
     public static void main(String[] args) {
         Scanner scanner = new Scanner(System.in);
         String command;
 
         System.out.println("Welcome to the Food Delivery Manager Console");
-        
+
         while (true) {
             System.out.println("Please enter a command (add_store, remove_store, add_product, remove_product, view_sales, exit):");
             command = scanner.nextLine();

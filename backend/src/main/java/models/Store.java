@@ -1,8 +1,11 @@
 package models;
 
+import java.io.Serializable;
 import java.util.List;
 
-public class Store {
+public class Store implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     private String storeName;
     private double latitude;
     private double longitude;

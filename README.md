@@ -48,10 +48,9 @@ The project is organized into several modules:
    mvn clean install
    cd ..
    ```
-   Copy dependencies to this directory:
+   Copy dependencies to the target directory:
    ```
-   mkdir -p /home/thanos/DATA/ProgrammingStuff/Java/distributed-systems/food-delivery-system/backend/target/dependency
-   mvn dependency:copy-dependencies -DoutputDirectory=backend/target/dependency -f backend/pom.xml
+   mvn dependency:copy-dependencies -DoutputDirectory=target/dependency -f backend/pom.xml
    ```
 3. **Run the Worker server**:
    Start the worker server first (it will start 5 worker instances based on config):
@@ -64,7 +63,10 @@ The project is organized into several modules:
    java -cp backend/target/backend-1.0-SNAPSHOT.jar:backend/target/dependency/*:common/target/common-1.0-SNAPSHOT.jar master.MasterServer
    ```
 5. **Run the Manager Console**:
-   Execute the `ManagerConsole` class to manage stores and products.
+   Execute the `ManagerConsole` class to manage stores and products:
+   ```
+   java -cp manager-console/target/manager-console-1.0-SNAPSHOT.jar:manager-console/target/dependency/*:common/target/common-1.0-SNAPSHOT.jar:backend/target/backend-1.0-SNAPSHOT.jar main.java.ManagerConsole
+   ```
 6. **Run the Android Client**:
    Open the Android project in Android Studio and run the application on an emulator or physical device.
 

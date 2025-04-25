@@ -173,10 +173,7 @@ public class ManagerConsole {
         }
     }
 
-    /*
-     * Updates an existing store in the system.
-     * Prompts the user for new store details and sends them to the master server.
-     */
+/*
     private static void updateStore(Scanner scanner) {
         try {
             // Prompt user for store name to update
@@ -304,7 +301,7 @@ public class ManagerConsole {
                 try {
                     System.out.println("Connecting to master server to send update (attempt " + retries + ")...");
                     Socket socket = new Socket(MASTER_ADDRESS, MASTER_PORT);
-                    socket.setSoTimeout(5000);  // 5 second timeout
+                    socket.setSoTimeout(10000);  // 10 second timeout
 
                     // Create streams
                     ObjectOutputStream out = new ObjectOutputStream(socket.getOutputStream());
@@ -351,10 +348,17 @@ public class ManagerConsole {
             e.printStackTrace();
         }
     }
+*/
 
-/*
+    /*
+     * Updates an existing store in the system.
+     * Prompts the user for new store details and sends them to the master server.
+     */
     private static void updateStore(Scanner scanner) {
         try {
+            int retries = 0;
+            final int MAX_RETRIES = 10;
+
             // Prompt user for store name to update
             System.out.println("Enter the name of the store to update: ");
             String storeName = scanner.nextLine().trim();
@@ -376,16 +380,27 @@ public class ManagerConsole {
             try {
                 getSocket.setSoTimeout(5000);  // 5 second timeout
                 getResponse = (protocol.Response) getIn.readObject();
+                retries++;
             } catch (java.net.SocketTimeoutException e) {
-                System.out.println("Connection timed out while waiting for response. Retrying once...");
+                System.out.println("Retrying to get store data (attempt " + retries + ")...");
+
                 // Retry logic
-                getSocket.close();
-                getSocket = new Socket(MASTER_ADDRESS, MASTER_PORT);
-                getOut = new ObjectOutputStream(getSocket.getOutputStream());
-                getIn = new ObjectInputStream(getSocket.getInputStream());
-                getOut.writeObject(getRequest);
-                getOut.flush();
-                getResponse = (protocol.Response) getIn.readObject();
+                while (retries < MAX_RETRIES) {
+                    getSocket.close();
+                    getSocket = new Socket(MASTER_ADDRESS, MASTER_PORT);
+                    getOut = new ObjectOutputStream(getSocket.getOutputStream());
+                    getIn = new ObjectInputStream(getSocket.getInputStream());
+                    getOut.writeObject(getRequest);
+                    getOut.flush();
+                    getResponse = (protocol.Response) getIn.readObject();
+
+                    if (getResponse == null || !"OK".equals(getResponse.getStatus())) {
+                        System.out.println("Failed to get a valid response from server");
+                        getSocket.close();
+                        retries++;
+                        Thread.sleep(2000);  // Wait before retrying
+                    }
+                }
             }
 
             // Check if we got a valid response
@@ -477,7 +492,6 @@ public class ManagerConsole {
             e.printStackTrace();
         }
     }
-*/
 
     /*
      * Removes a store from the system.

@@ -11,6 +11,7 @@ utils/JsonParser.class
 master/WorkerHandler.class
 worker/WorkerServer$WorkerTask.class
 worker/WorkerServer$1.class
+enums/ConnectionState.class
 worker/WorkerServer.class
 mapreduce/ReduceTask.class
 mapreduce/Mapper.class

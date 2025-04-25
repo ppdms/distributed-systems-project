@@ -3,6 +3,7 @@
 /home/thanos/DATA/ProgrammingStuff/Java/distributed-systems/food-delivery-system/backend/src/main/java/master/WorkerHandler.java
 /home/thanos/DATA/ProgrammingStuff/Java/distributed-systems/food-delivery-system/backend/src/main/java/mapreduce/Mapper.java
 /home/thanos/DATA/ProgrammingStuff/Java/distributed-systems/food-delivery-system/backend/src/main/java/models/Order.java
+/home/thanos/DATA/ProgrammingStuff/Java/distributed-systems/food-delivery-system/backend/src/main/java/enums/ConnectionState.java
 /home/thanos/DATA/ProgrammingStuff/Java/distributed-systems/food-delivery-system/backend/src/main/java/worker/WorkerServer.java
 /home/thanos/DATA/ProgrammingStuff/Java/distributed-systems/food-delivery-system/backend/src/main/java/mapreduce/ReduceContext.java
 /home/thanos/DATA/ProgrammingStuff/Java/distributed-systems/food-delivery-system/backend/src/main/java/utils/HashFunction.java

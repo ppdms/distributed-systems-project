@@ -8,6 +8,7 @@ import java.net.Socket;
 import java.util.*;
 import mapreduce.Mapper;
 import mapreduce.Reducer;
+import enums.ConnectionState;
 
 /**
  * WorkerHandler manages the connection and communication with multiple worker nodes.
@@ -19,6 +20,9 @@ public class WorkerHandler {
     private final Map<Integer, WorkerConnection> workerConnections;
     private final Object workerMapLock = new Object();  // Lock for workerConnections map
     private final Properties config;
+
+    private Map<Integer, Boolean> circuitBreakers = new HashMap<>();
+    private static final long CIRCUIT_RESET_TIME = 30000;  // 30 seconds
 
     /**
      * Constructor that initializes the handler and establishes connections with workers.
@@ -94,6 +98,12 @@ public class WorkerHandler {
 
         synchronized (workerMapLock) {
             worker = workerConnections.get(workerId);
+
+            // Check if the circuit breaker is open for this worker
+            if (worker != null && worker.isCircuitOpen()) {
+                System.out.println("Circuit breaker open for worker " + workerId + ", trying another worker");
+                worker = null;  // Force selection of another worker
+            }
 
             // If selected worker is not available, try to reconnect
             if (worker == null) {
@@ -562,12 +572,17 @@ public class WorkerHandler {
      */
     private class WorkerConnection implements Runnable {
         private final int workerId;
-        private final Socket socket;
+        private Socket socket;
         private ObjectOutputStream out;
         private ObjectInputStream in;
+
+        private ConnectionState state = ConnectionState.CONNECTED;
+        private int retryCount = 0;
+        private static final int MAX_RETRIES = 3;
+
         private final Object lockObject = new Object();
         private final List<WorkerRequest> requestQueue = new ArrayList<>();  // Queue of requests
-        private final Object queueLock = new Object();  // Lock for the request queue
+        private final Object queueLock = new Object();  // Lock for the request queue        
 
         public WorkerConnection(int workerId, Socket socket) throws IOException {
             this.workerId = workerId;
@@ -610,6 +625,24 @@ public class WorkerHandler {
          * Sends a request to this worker and returns the response.
          */
         public Object sendRequest(Object request) throws IOException {
+            // First check if circuit breaker is open for this worker
+            if (isCircuitOpen()) {
+                throw new IOException("Circuit breaker open for worker " + workerId);
+            }
+
+            // Check connection state and attempt reconnect if needed
+            if (state == ConnectionState.DISCONNECTED) {
+                try {
+                    // Try to reconnect before sending
+                    reopenConnection();
+                } catch (IOException e) {
+                    // Open the circuit breaker to prevent further attempts
+                    openCircuit();
+                    System.err.println("Failed to reestablish connection to worker " + workerId);
+                    throw e;
+                }
+            }
+
             WorkerRequest workerRequest = new WorkerRequest(request);
 
             // Add request to queue and notify waiting thread
@@ -650,6 +683,9 @@ public class WorkerHandler {
                     out.writeObject(request.getRequest());
                     out.flush();
 
+                    // Reset retry count on successful send
+                    retryCount = 0;
+
                     // Wait for the response
                     Object response = in.readObject();
 
@@ -658,6 +694,32 @@ public class WorkerHandler {
                 } catch (ClassNotFoundException e) {
                     request.setResponse(new protocol.Response("ERROR", "Invalid response type", null));
                 } catch (IOException e) {
+                    // Don't immediately close the connection - try retrying first
+                    if (retryCount < MAX_RETRIES) {
+                        retryCount++;
+                        int backoffTime = (int)(1000 * Math.pow(2, retryCount-1));  // Exponential backoff
+                        System.err.println("IO error with worker " + workerId + ", retry " + retryCount + "/" + MAX_RETRIES + ": " + e.getMessage());
+
+                        // Wait before retrying
+                        try {
+                            Thread.sleep(backoffTime);
+                        } catch (InterruptedException ie) {
+                            Thread.currentThread().interrupt();
+                        }
+
+                        // Try again with the same request (recursive call)
+                        processQueuedRequest(request);
+                        return;
+                    }
+
+                    // If we've exhausted retries, open the circuit breaker
+                    if (retryCount >= MAX_RETRIES) {
+                        System.err.println("Opening circuit breaker for worker " + workerId + " after " + MAX_RETRIES + " failed attempts");
+                        openCircuit();
+                    }
+
+                    // Only close the connection if we've exhausted retries
+                    System.err.println("Closing connection to worker " + workerId + " after " + MAX_RETRIES + " failed attempts");
                     closeConnection();
                     throw e;
                 } finally {
@@ -682,10 +744,108 @@ public class WorkerHandler {
                 e.printStackTrace();
             }
 
-            // Remove from active connections
-            synchronized (workerMapLock) {
-                workerConnections.remove(workerId);
+            // Set state but don't remove from connections map
+            // This allows the same worker ID to be reused
+            state = ConnectionState.DISCONNECTED;
+
+            // Only remove if we've reached the retry limit
+            if (retryCount >= MAX_RETRIES) {
+                // Remove from active connections
+                synchronized (workerMapLock) {
+                    workerConnections.remove(workerId);
+                }
             }
+        }
+
+        /**
+         * Attempts to reopen a closed connection
+         */
+        private void reopenConnection() throws IOException {
+            synchronized (lockObject) {
+                if (state == ConnectionState.CONNECTING) {
+                    // Another thread is already trying to connect
+                    return;
+                }
+
+                state = ConnectionState.CONNECTING;
+
+                try {
+                    if (socket != null && !socket.isClosed()) {
+                        socket.close();
+                    }
+
+                    // Get worker host and port from config
+                    String workerHost = config.getProperty("worker.host", "localhost");
+                    int workerPort = Integer.parseInt(config.getProperty("worker." + workerId + ".port", 
+                                   String.valueOf(Integer.parseInt(config.getProperty("worker.base.port", "8090")) + workerId)));
+
+                    // Connect to the worker
+                    Socket newSocket = new Socket(workerHost, workerPort);
+                    newSocket.setKeepAlive(true);
+                    newSocket.setSoTimeout(15000);  // 15 second timeout
+
+                    // Create output stream first, then flush it before creating input stream
+                    ObjectOutputStream newOut = new ObjectOutputStream(newSocket.getOutputStream());
+                    newOut.flush();
+                    ObjectInputStream newIn = new ObjectInputStream(newSocket.getInputStream());
+
+                    // Connect to the worker
+                    this.socket = newSocket;
+                    this.out = newOut;
+                    this.in = newIn;
+
+                    // Small delay to ensure streams are fully established
+                    try {
+                        Thread.sleep(500);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+
+                    this.state = ConnectionState.CONNECTED;
+                    this.retryCount = 0;
+
+                    // Perform a simple ping/handshake to test the connection
+                    try {
+                        out.writeObject(new protocol.Request("PING", "ping"));
+                        out.flush();
+                        Object response = in.readObject();
+                        if (response == null) {
+                            throw new IOException("Failed handshake with worker");
+                        }
+                    } catch (ClassNotFoundException e) {
+                        throw new IOException("Failed handshake with worker", e);
+                    }
+
+                    System.out.println("Successfully reconnected to worker " + workerId);
+                } catch (IOException e) {
+                    state = ConnectionState.DISCONNECTED;
+                    throw e;
+                }
+            }
+        }
+
+        /**
+         * Check if circuit is open before attempting connection.
+         */
+        private boolean isCircuitOpen() {
+            Boolean state = circuitBreakers.get(workerId);
+            return state != null && state;
+        }
+
+        /**
+         * Opens the circuit for this worker, preventing further requests.
+         */
+        private void openCircuit() {
+            circuitBreakers.put(workerId, true);
+            // Schedule circuit reset after delay
+            new Thread(() -> {
+                try {
+                    Thread.sleep(CIRCUIT_RESET_TIME);
+                    circuitBreakers.put(workerId, false);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }).start();
         }
     }
 

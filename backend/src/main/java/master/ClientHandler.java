@@ -27,32 +27,31 @@ public class ClientHandler implements Runnable {
     @Override
     public void run() {
         try (
-            // Create streams for object serialization communication
             ObjectOutputStream output = new ObjectOutputStream(clientSocket.getOutputStream());
-            ObjectInputStream input = new ObjectInputStream(clientSocket.getInputStream())
+            ObjectInputStream input  = new ObjectInputStream(clientSocket.getInputStream())
         ) {
-            try {
-                // Read serialized request object from client
-                Object request = input.readObject();
+            // keep reading until client closes
+            while (true) {
+                Object request;
+                try {
+                    request = input.readObject();
+                } catch (java.io.EOFException e) {
+                    // client closed cleanly
+                    System.out.println("Client closed connection");
+                    break;
+                }
                 if (request == null) {
-                    return;
+                    break;
                 }
 
-                // Forward request to Master for processing and get response
+                // delegate to master and send response
                 Object response = master.processRequest(request);
-
-                // Send response back to client
                 output.writeObject(response);
                 output.flush();
-            } catch (java.io.EOFException e) {
-                // This is expected when client closes connection after getting response
-                System.out.println("Client closed connection");
             }
         } catch (IOException | ClassNotFoundException e) {
-            // Log any errors that occur during communication
             e.printStackTrace();
         } finally {
-            // Ensure socket is closed on exit
             try {
                 clientSocket.close();
             } catch (IOException e) {

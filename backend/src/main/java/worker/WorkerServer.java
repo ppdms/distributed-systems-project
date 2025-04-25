@@ -6,21 +6,13 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
 
-import protocol.Response;
-import protocol.Request;
 import models.Store;
-import models.Product;
-import models.Order;
-import mapreduce.MapTask;
-import mapreduce.ReduceTask;
-import enums.OrderStatus;
-
-import java.io.File;
-import org.json.JSONObject;
-import org.json.JSONArray;
-import utils.JsonParser;
 
 /**
  * WorkerServer represents a worker node in the distributed system.
@@ -250,6 +242,14 @@ public class WorkerServer {
                     case "PRODUCT_SALES_ANALYSIS":
                         // Handle product sales analysis tasks
                         return productSalesAnalysis(requestData);
+
+                    case "FILTER_STORES":
+                        if (!(requestData instanceof Map)) {
+                            return new protocol.Response("ERROR", "Invalid filter criteria format", null);
+                        }
+                        @SuppressWarnings("unchecked")
+                        Map<String,Object> criteria = (Map<String,Object>) requestData;
+                        return handleFilterStores(criteria);
 
                     default:
                         return new protocol.Response("ERROR", "Unknown task type: " + requestType, null);
@@ -1100,6 +1100,39 @@ public class WorkerServer {
             e.printStackTrace();
             return new protocol.Response("ERROR", "Sales analysis failed: " + e.getMessage(), null);
         }
+    }
+
+    /**
+     * Filters in‑memory stores by given criteria map.
+     */
+    private protocol.Response handleFilterStores(Map<String,Object> criteria) {
+        List<Map<String,Object>> matches = new ArrayList<>();
+
+        synchronized (storeLock) {
+            for (models.Store store : storeMemory.values()) {
+                if (matches(store, criteria)) {
+                    Map<String,Object> m = new HashMap<>();
+                    m.put("storeName", store.getStoreName());
+                    m.put("foodCategory", store.getFoodCategory());
+                    matches.add(m);
+                }
+            }
+        }
+
+        return new protocol.Response("OK", "Filtered stores", matches);
+    }
+
+    private boolean matches(models.Store store, Map<String,Object> criteria) {
+        for (Map.Entry<String,Object> e : criteria.entrySet()) {
+            String key = e.getKey();
+            Object val = e.getValue();
+            if ("storeName".equals(key)) {
+                if (!store.getStoreName().equals(val)) return false;
+            } else if ("foodCategory".equals(key)) {
+                if (!store.getFoodCategory().equals(val)) return false;
+            }
+        }
+        return true;
     }
 
     /**

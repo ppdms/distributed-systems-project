@@ -392,17 +392,20 @@ public class ManagerConsole {
             String storeName = scanner.nextLine().trim();
             System.out.println("Enter product name:");
             String productName = scanner.nextLine().trim();
-            System.out.println("Enter product price:");
-            double price = Double.parseDouble(scanner.nextLine().trim());
+            System.out.println("Enter product type:");
+            String productType = scanner.nextLine().trim();
             System.out.println("Enter initial stock quantity:");
             int quantity = Integer.parseInt(scanner.nextLine().trim());
+            System.out.println("Enter product price:");
+            double price = Double.parseDouble(scanner.nextLine().trim());
+
+            // Create a complete Product object
+            models.Product product = new models.Product(productName, productType, quantity, price);
 
             Map<String, Object> operationData = new HashMap<>();
             operationData.put("operation",   "ADD_PRODUCT");
             operationData.put("storeName",   storeName);
-            operationData.put("productName", productName);
-            operationData.put("price",       price);
-            operationData.put("quantity",    quantity);
+            operationData.put("product",     product);
 
             protocol.Request request = new protocol.Request("PRODUCT_OPERATION", operationData);
             out.reset();
@@ -423,7 +426,7 @@ public class ManagerConsole {
             String productName = scanner.nextLine().trim();
 
             Map<String, Object> operationData = new HashMap<>();
-            operationData.put("operation", "DELETE");
+            operationData.put("operation", "DELETE_PRODUCT");
             operationData.put("storeName",   storeName);
             operationData.put("productName", productName);
 

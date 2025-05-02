@@ -386,6 +386,10 @@ public class ManagerConsole {
         }
     }
 
+    /*
+     * Adds a new product to a store.
+     * Prompts the user for store name and product details to add.
+     */
     private static void addProduct(Scanner scanner) {
         try {
             System.out.println("Enter store name for product addition:");
@@ -418,6 +422,10 @@ public class ManagerConsole {
         }
     }
 
+    /*
+     * Removes a product from a store.
+     * Prompts the user for store name and product name to remove.
+     */
     private static void removeProduct(Scanner scanner) {
         try {
             System.out.println("Enter store name for product removal:");
@@ -441,6 +449,10 @@ public class ManagerConsole {
         }
     }
 
+    /*
+     * Updates the stock of an existing product.
+     * Prompts the user for store name, product name, and new stock quantity.
+     */
     private static void updateProductStock(Scanner scanner) {
         try {
             System.out.println("Enter store name:");
@@ -468,9 +480,13 @@ public class ManagerConsole {
         }
     }
 
+    /*
+     * Views sales analysis for products.
+     * Directly invokes the PRODUCT_SALES_ANALYSIS endpoint on the master server.
+     */
     private static void viewSales(Scanner scanner) {
         try {
-            // directly invoke the worker's PRODUCT_SALES_ANALYSIS endpoint
+            // Directly invoke the worker's PRODUCT_SALES_ANALYSIS endpoint
             protocol.Request request = new protocol.Request("PRODUCT_SALES_ANALYSIS", null);
             out.reset();
             out.writeObject(request);
@@ -499,7 +515,9 @@ public class ManagerConsole {
         }
     }
 
-    // new helper to choose JSON vs Manual by number
+    /*
+     * Displays a menu for adding a store, allowing the user to choose between JSON file or manual entry.
+     */
     private static void addStoreMenu(Scanner scanner) {
         System.out.println("Select input method:");
         System.out.println(" 1. JSON file");

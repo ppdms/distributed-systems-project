@@ -23,15 +23,15 @@ public class WorkerServer {
     private static final int DEFAULT_PORT = 8090;  // Default worker port if config fails
     private final int port;  // Port loaded from configuration
 
-    // In memory data structures for storing data
-    private final Map<String, models.Store> storeMemory = new HashMap<>();
-    private final Map<String, List<models.Product>> productMemory = new HashMap<>();
-    private final Map<String, List<models.Order>> orderMemory = new HashMap<>();
+    // Shared in‑memory data for all WorkerServer instances
+    private static final Map<String, models.Store> storeMemory = new HashMap<>();
+    private static final Map<String, List<models.Product>> productMemory = new HashMap<>();
+    private static final Map<String, List<models.Order>> orderMemory = new HashMap<>();
 
-    // Lock objects for thread synchronization
-    private final Object storeLock = new Object();
-    private final Object productLock = new Object();
-    private final Object orderLock = new Object();
+    // Shared locks
+    private static final Object storeLock = new Object();
+    private static final Object productLock = new Object();
+    private static final Object orderLock = new Object();
 
     /**
      * Constructor that loads port from configuration.
@@ -84,31 +84,23 @@ public class WorkerServer {
     /**
      * Loads sample data from JSON files into memory.
      */
-    private void loadSampleData() {
+    private static void loadSampleData() {
         try {
-            // Define the directory where sample store JSON files are located
             String sampleDataDir = System.getProperty("user.dir") + "/sample-data/stores";
-
-            // Use DataLoader to load all stores from the directory
             List<Store> stores = utils.DataLoader.loadStoresFromDirectory(sampleDataDir);
-
-            // Check if directory exists
             if (stores.isEmpty()) {
                 System.out.println("No stores loaded from " + sampleDataDir);
                 return;
             }
 
-            // Add each store to memory
             for (Store store : stores) {
                 synchronized (storeLock) {
                     storeMemory.put(store.getStoreName(), store);
                     productMemory.put(store.getStoreName(), new ArrayList<>(store.getProducts()));
                 }
-
-                System.out.println("Loaded store: " + store.getStoreName() + " with " + 
-                                 store.getProducts().size() + " products");
+                System.out.println("Loaded store: " + store.getStoreName()
+                                   + " with " + store.getProducts().size() + " products");
             }
-
             System.out.println("Successfully loaded " + stores.size() + " stores with sample data");
         } catch (Exception e) {
             System.err.println("Error loading sample data: " + e.getMessage());
@@ -159,31 +151,28 @@ public class WorkerServer {
          * and writes the result to the output stream.
          */
         @Override
-        public void run() {  // TODO: CHECK!
+        public void run() {
             try (
-                // Create streams for object serialization
-                ObjectInputStream in = new ObjectInputStream(clientSocket.getInputStream());
-                ObjectOutputStream out = new ObjectOutputStream(clientSocket.getOutputStream())
+                ObjectInputStream in  = new ObjectInputStream(clientSocket.getInputStream());
+                ObjectOutputStream out = new ObjectOutputStream(clientSocket.getOutputStream());
             ) {
-                // Read the serialized task object from the Master
-                Object task = in.readObject();
-                 
-                // Process the task received from the Master
-                Object result = processTask(task);
-
-                // Send the result back to the Master
-                out.writeObject(result);
-                out.flush();
+                // keep serving until master closes
+                while (true) {
+                    Object task;
+                    try {
+                        task = in.readObject();
+                    } catch (java.io.EOFException eof) {
+                        break; // master closed
+                    }
+                    Object result = processTask(task);
+                    out.writeObject(result);
+                    out.flush();
+                }
             } catch (IOException | ClassNotFoundException e) {
-                // Handle exceptions such as connection problems or serialization issues
                 e.printStackTrace();
             } finally {
-                // Ensure the socket is closed when done
-                try {
-                    clientSocket.close();
-                } catch (IOException e) {
-                    e.printStackTrace();
-                }
+                try { clientSocket.close(); }
+                catch (IOException ignore) {}
             }
         }
 
@@ -267,96 +256,7 @@ public class WorkerServer {
     }
 
     /**
-     * Processes store operations (add, update, delete)
-     */
-    private protocol.Response handleStoreOperation(Object data) {
-        if (!(data instanceof Map)) {
-            return new protocol.Response("ERROR", "Invalid store operation data format", null);
-        }
-
-        Map<String, Object> operationData = (Map<String, Object>) data;
-        String operation = (String) operationData.get("operation");
-
-        if (operation == null) {
-            return new protocol.Response("ERROR", "Missing operation type", null);
-        }
-
-        // Use a synchronized block for thread-safe store operations
-        synchronized (storeLock) {
-            try {
-                switch (operation) {
-                    case "ADD":
-                        // Extract the store object from the operation data
-                        models.Store store = (models.Store) operationData.get("store");
-                        if (store == null) {
-                            return new protocol.Response("ERROR", "No store data provided", null);
-                        }
-
-                        // Check if store already exists
-                        if (storeExists(store.getStoreName())) {
-                            return new protocol.Response("ERROR", "Store already exists: " + store.getStoreName(), null);
-                        }
-
-                        // Add store to in memory database
-                        boolean addSuccess = addStoreToMemory(store);
-                        if (addSuccess) {
-                            return new protocol.Response("OK", "Store added successfully", store.getStoreName());
-                        } else {
-                            return new protocol.Response("ERROR", "Failed to add store", null);
-                        }
-
-                    case "UPDATE":
-                        models.Store updateStore = (models.Store) operationData.get("store");
-                        if (updateStore == null) {
-                            return new protocol.Response("ERROR", "No store data provided for update", null);
-                        }
-
-                        // Check if store exists
-                        if (!storeExists(updateStore.getStoreName())) {
-                            return new protocol.Response("ERROR", "Store not found: " + updateStore.getStoreName(), null);
-                        }
-
-                        // Update store in database
-                        boolean updateSuccess = updateStoreInMemory(updateStore);
-                        if (updateSuccess) {
-                            return new protocol.Response("OK", "Store updated successfully", updateStore.getStoreName());
-                        } else {
-                            return new protocol.Response("ERROR", "Failed to update store", null);
-                        }
-
-                    case "DELETE":
-                        String storeName = (String) operationData.get("storeName");
-                        if (storeName == null || storeName.isEmpty()) {
-                            return new protocol.Response("ERROR", "No store name provided for deletion", null);
-                        }
-
-                        // Check if store exists
-                        if (!storeExists(storeName)) {
-                            return new protocol.Response("ERROR", "Store not found: " + storeName, null);
-                        }
-
-                        // Delete store from database
-                        boolean deleteSuccess = deleteStoreFromMemory(storeName);
-                        if (deleteSuccess) {
-                            return new protocol.Response("OK", "Store deleted successfully", storeName);
-                        } else {
-                            return new protocol.Response("ERROR", "Failed to delete store", null);
-                        }
-
-                    default:
-                        return new protocol.Response("ERROR", "Unknown store operation: " + operation, null);
-                }
-            } catch (ClassCastException e) {
-                return new protocol.Response("ERROR", "Invalid data format for operation: " + e.getMessage(), null);
-            } catch (Exception e) {
-                e.printStackTrace();
-                return new protocol.Response("ERROR", "Error processing store operation: " + e.getMessage(), null);
-            }
-        }
-    }
-
-    /**
-     * Helper method that checks if a store with the given name exists in the memory
+     * Checks if a store with the given name exists in memory.
      */
     private boolean storeExists(String storeName) {
         synchronized (storeLock) {
@@ -365,19 +265,18 @@ public class WorkerServer {
     }
 
     /**
-     * Helper method that adds a store to the memory
+     * Helper method that adds a store to in-memory data structures.
      */
     private boolean addStoreToMemory(models.Store store) {
         try {
             synchronized (storeLock) {
                 storeMemory.put(store.getStoreName(), store);
 
-                // Initialize product list for this store
+                // Initialize product list for this store if missing
                 if (!productMemory.containsKey(store.getStoreName())) {
                     productMemory.put(store.getStoreName(), new ArrayList<>());
                 }
 
-                // Log the operation
                 System.out.println("Added store: " + store.getStoreName());
                 return true;
             }
@@ -388,161 +287,124 @@ public class WorkerServer {
     }
 
     /**
-     * Helper method that updates a store in the memory
+     * Helper method that updates a store in memory.
      */
     private boolean updateStoreInMemory(models.Store store) {
-        try {
-            synchronized (storeLock) {
-                // Check if the store exists
-                if (!storeMemory.containsKey(store.getStoreName())) {
-                    return false;
-                }
-
-                // Update the store
-                storeMemory.put(store.getStoreName(), store);
-
-                // Log the operation
-                System.out.println("Updated store: " + store.getStoreName());
-                return true;
+        synchronized (storeLock) {
+            if (!storeMemory.containsKey(store.getStoreName())) {
+                return false;
             }
-        } catch (Exception e) {
-            e.printStackTrace();
-            return false;
+            storeMemory.put(store.getStoreName(), store);
+            System.out.println("Updated store: " + store.getStoreName());
+            return true;
         }
     }
 
     /**
-     * Helper method that deletes a store from the memory
+     * Helper method that deletes a store from memory.
+     * Also removes its product list to keep data consistent.
      */
     private boolean deleteStoreFromMemory(String storeName) {
-        try {
-            synchronized (storeLock) {
-                if (!storeMemory.containsKey(storeName)) {
-                    return false;
-                }
-
-                // Remove the store and its products
-                storeMemory.remove(storeName);
-                productMemory.remove(storeName);
-
-                // Log the operation
-                System.out.println("Deleted store: " + storeName);
-                return true;
+        synchronized (storeLock) {
+            if (!storeMemory.containsKey(storeName)) {
+                return false;
             }
-        } catch (Exception e) {
-            e.printStackTrace();
-            return false;
+            storeMemory.remove(storeName);
+
+            // Also remove products for this store
+            productMemory.remove(storeName);
+            System.out.println("Deleted store: " + storeName);
+            return true;
         }
     }
 
     /**
-     * Processes product operations (add, update, delete)
+     * Processes store operations (add, update, delete).
+     * Ensures thread safety by synchronizing on storeLock.
      */
-    private protocol.Response handleProductOperation(Object data) {
+    private protocol.Response handleStoreOperation(Object data) {
+        // Validate input
         if (!(data instanceof Map)) {
-            return new protocol.Response("ERROR", "Invalid product operation data format", null);
+            return new protocol.Response("ERROR", "Invalid store operation data format", null);
         }
-
         Map<String, Object> operationData = (Map<String, Object>) data;
         String operation = (String) operationData.get("operation");
-        String storeName = (String) operationData.get("storeName");
-        
-        if (operation == null || storeName == null) {
-            return new protocol.Response("ERROR", "Missing operation type or store name", null);
+        if (operation == null) {
+            return new protocol.Response("ERROR", "Missing operation type", null);
         }
 
-        // First check if the store exists
-        if (!storeExists(storeName)) {
-            return new protocol.Response("ERROR", "Store not found: " + storeName, null);
-        }
-
-        // Use a synchronized block for thread-safe product operations
-        synchronized (productLock) {
+        // Synchronized for thread-safe store operations
+        synchronized (storeLock) {
             try {
-                switch (operation) {
-                    case "ADD":
-                        models.Product product = (models.Product) operationData.get("product");
-                        if (product == null) {
-                            return new protocol.Response("ERROR", "No product data provided", null);
+                switch (operation.toUpperCase()) {
+                    case "ADD": {
+                        models.Store store = (models.Store) operationData.get("store");
+                        if (store == null) {
+                            return new protocol.Response("ERROR", "No store data provided", null);
                         }
-                        
-                        // Check if product already exists
-                        if (productExists(storeName, product.getProductName())) {
-                            return new protocol.Response("ERROR", "Product already exists: " + product.getProductName(), null);
+                        if (storeExists(store.getStoreName())) {
+                            return new protocol.Response("ERROR", "Store already exists: " + store.getStoreName(), null);
                         }
-                        
-                        // Add product to database
-                        if (addProductToMemory(storeName, product)) {
-                            return new protocol.Response("OK", "Product added successfully", product.getProductName());
-                        } else {
-                            return new protocol.Response("ERROR", "Failed to add product", null);
+                        boolean addSuccess = addStoreToMemory(store);
+                        return addSuccess
+                                ? new protocol.Response("OK", "Store added successfully", store.getStoreName())
+                                : new protocol.Response("ERROR", "Failed to add store", null);
+                    }
+                    case "UPDATE": {
+                        models.Store updateStore = (models.Store) operationData.get("store");
+                        if (updateStore == null) {
+                            return new protocol.Response("ERROR", "No store data provided for update", null);
                         }
-
-                    case "UPDATE":
-                        models.Product updateProduct = (models.Product) operationData.get("product");
-                        if (updateProduct == null) {
-                            return new protocol.Response("ERROR", "No product data provided for update", null);
+                        if (!storeExists(updateStore.getStoreName())) {
+                            return new protocol.Response("ERROR", "Store not found: " + updateStore.getStoreName(), null);
                         }
-                        
-                        // Check if product exists
-                        if (!productExists(storeName, updateProduct.getProductName())) {
-                            return new protocol.Response("ERROR", "Product not found: " + updateProduct.getProductName(), null);
+                        boolean updateSuccess = updateStoreInMemory(updateStore);
+                        return updateSuccess
+                                ? new protocol.Response("OK", "Store updated successfully", updateStore.getStoreName())
+                                : new protocol.Response("ERROR", "Failed to update store", null);
+                    }
+                    case "DELETE": {
+                        String storeName = (String) operationData.get("storeName");
+                        if (storeName == null || storeName.isEmpty()) {
+                            return new protocol.Response("ERROR", "No store name provided for deletion", null);
                         }
-                        
-                        // Update product in database
-                        if (updateProductInMemory(storeName, updateProduct)) {
-                            return new protocol.Response("OK", "Product updated successfully", updateProduct.getProductName());
-                        } else {
-                            return new protocol.Response("ERROR", "Failed to update product", null);
+                        if (!storeExists(storeName)) {
+                            return new protocol.Response("ERROR", "Store not found: " + storeName, null);
                         }
-
-                    case "DELETE":
-                        String productName = (String) operationData.get("productName");
-                        if (productName == null || productName.isEmpty()) {
-                            return new protocol.Response("ERROR", "No product name provided for deletion", null);
-                        }
-                        
-                        // Check if product exists
-                        if (!productExists(storeName, productName)) {
-                            return new protocol.Response("ERROR", "Product not found: " + productName, null);
-                        }
-                        
-                        // Delete product from database
-                        if (deleteProductFromMemory(storeName, productName)) {
-                            return new protocol.Response("OK", "Product deleted successfully", productName);
-                        } else {
-                            return new protocol.Response("ERROR", "Failed to delete product", null);
-                        }
-
+                        boolean deleteSuccess = deleteStoreFromMemory(storeName);
+                        return deleteSuccess
+                                ? new protocol.Response("OK", "Store deleted successfully", storeName)
+                                : new protocol.Response("ERROR", "Failed to delete store", null);
+                    }
                     default:
-                        return new protocol.Response("ERROR", "Unknown product operation: " + operation, null);
+                        return new protocol.Response("ERROR", "Unknown store operation: " + operation, null);
                 }
             } catch (ClassCastException e) {
-                return new protocol.Response("ERROR", "Invalid data format for product operation: " + e.getMessage(), null);
+                return new protocol.Response("ERROR",
+                        "Invalid data format for operation: " + e.getMessage(),
+                        null);
             } catch (Exception e) {
                 e.printStackTrace();
-                return new protocol.Response("ERROR", "Error processing product operation: " + e.getMessage(), null);
+                return new protocol.Response("ERROR",
+                        "Error processing store operation: " + e.getMessage(),
+                        null);
             }
         }
     }
 
     /**
-     * Helper method that checks if a product exists in the given store in the memory
+     * Checks whether a product with the given name exists in the specified store.
      */
     private boolean productExists(String storeName, String productName) {
         synchronized (productLock) {
             List<models.Product> products = productMemory.get(storeName);
-            if (products == null) {
-                return false;
-            }
-            
-            return products.stream()
+            return products != null && products.stream()
                     .anyMatch(p -> p.getProductName().equals(productName));
         }
     }
 
     /**
-     * Helper method that adds a product to the memory
+     * Adds a product to a store's product list in memory.
      */
     private boolean addProductToMemory(String storeName, models.Product product) {
         try {
@@ -552,9 +414,9 @@ public class WorkerServer {
                     products = new ArrayList<>();
                     productMemory.put(storeName, products);
                 }
-                
                 products.add(product);
-                System.out.println("Added product: " + product.getProductName() + " to store: " + storeName);
+                System.out.println("Added product: " + product.getProductName()
+                                   + " to store: " + storeName);
                 return true;
             }
         } catch (Exception e) {
@@ -564,7 +426,7 @@ public class WorkerServer {
     }
 
     /**
-     * Helper method that updates a product in the memory
+     * Updates an existing product in the specified store.
      */
     private boolean updateProductInMemory(String storeName, models.Product updatedProduct) {
         try {
@@ -573,16 +435,15 @@ public class WorkerServer {
                 if (products == null) {
                     return false;
                 }
-                
-                // Find and replace the product
                 for (int i = 0; i < products.size(); i++) {
-                    if (products.get(i).getProductName().equals(updatedProduct.getProductName())) {
+                    if (products.get(i).getProductName()
+                                .equals(updatedProduct.getProductName())) {
                         products.set(i, updatedProduct);
-                        System.out.println("Updated product: " + updatedProduct.getProductName() + " in store: " + storeName);
+                        System.out.println("Updated product: " + updatedProduct.getProductName()
+                                           + " in store: " + storeName);
                         return true;
                     }
                 }
-                
                 return false;
             }
         } catch (Exception e) {
@@ -592,7 +453,7 @@ public class WorkerServer {
     }
 
     /**
-     * Helper method that deletes a product from the memory
+     * Removes a product from the specified store's product list in memory.
      */
     private boolean deleteProductFromMemory(String storeName, String productName) {
         try {
@@ -601,17 +462,122 @@ public class WorkerServer {
                 if (products == null) {
                     return false;
                 }
-                
-                // Find and remove the product
-                boolean removed = products.removeIf(p -> p.getProductName().equals(productName));
+                boolean removed = products.removeIf(
+                        p -> p.getProductName().equals(productName));
                 if (removed) {
-                    System.out.println("Deleted product: " + productName + " from store: " + storeName);
+                    System.out.println("Deleted product: " + productName
+                                       + " from store: " + storeName);
                 }
                 return removed;
             }
         } catch (Exception e) {
             e.printStackTrace();
             return false;
+        }
+    }
+
+    /**
+     * Processes product operations (add, update, delete).
+     * Ensures thread safety by synchronizing on productLock.
+     */
+    private protocol.Response handleProductOperation(Object data) {
+        // Validate data
+        if (!(data instanceof Map)) {
+            return new protocol.Response("ERROR",
+                    "Invalid product operation data format",
+                    null);
+        }
+
+        Map<String, Object> operationData = (Map<String, Object>) data;
+        String operation = (String) operationData.get("operation");
+        String storeName = (String) operationData.get("storeName");
+
+        if (operation == null || storeName == null) {
+            return new protocol.Response("ERROR",
+                    "Missing operation type or store name",
+                    null);
+        }
+
+        // Ensure the referenced store actually exists
+        if (!storeExists(storeName)) {
+            return new protocol.Response("ERROR",
+                    "Store not found: " + storeName,
+                    null);
+        }
+
+        // Thread-safe block
+        synchronized (productLock) {
+            try {
+                switch (operation.toUpperCase()) {
+                    case "ADD": {
+                        models.Product product = (models.Product) operationData.get("product");
+                        if (product == null) {
+                            return new protocol.Response("ERROR",
+                                    "No product data provided",
+                                    null);
+                        }
+                        if (productExists(storeName, product.getProductName())) {
+                            return new protocol.Response("ERROR",
+                                    "Product already exists: " + product.getProductName(),
+                                    null);
+                        }
+                        boolean success = addProductToMemory(storeName, product);
+                        return success
+                                ? new protocol.Response("OK", "Product added successfully", product.getProductName())
+                                : new protocol.Response("ERROR", "Failed to add product", null);
+                    }
+
+                    case "UPDATE": {
+                        models.Product updateProduct = (models.Product) operationData.get("product");
+                        if (updateProduct == null) {
+                            return new protocol.Response("ERROR",
+                                    "No product data provided for update",
+                                    null);
+                        }
+                        if (!productExists(storeName, updateProduct.getProductName())) {
+                            return new protocol.Response("ERROR",
+                                    "Product not found: " + updateProduct.getProductName(),
+                                    null);
+                        }
+                        boolean updated = updateProductInMemory(storeName, updateProduct);
+                        return updated
+                                ? new protocol.Response("OK", "Product updated successfully", updateProduct.getProductName())
+                                : new protocol.Response("ERROR", "Failed to update product", null);
+                    }
+
+                    case "DELETE": {
+                        String productName = (String) operationData.get("productName");
+                        if (productName == null || productName.isEmpty()) {
+                            return new protocol.Response("ERROR",
+                                    "No product name provided for deletion",
+                                    null);
+                        }
+                        if (!productExists(storeName, productName)) {
+                            return new protocol.Response("ERROR",
+                                    "Product not found: " + productName,
+                                    null);
+                        }
+                        boolean deleted = deleteProductFromMemory(storeName, productName);
+                        return deleted
+                                ? new protocol.Response("OK", "Product deleted successfully", productName)
+                                : new protocol.Response("ERROR", "Failed to delete product", null);
+                    }
+
+                    default:
+                        return new protocol.Response("ERROR",
+                                "Unknown product operation: " + operation,
+                                null);
+                }
+            } catch (ClassCastException e) {
+                return new protocol.Response("ERROR",
+                        "Invalid data format for product operation: " + e.getMessage(),
+                        null);
+            } catch (Exception e) {
+                e.printStackTrace();
+                return new protocol.Response("ERROR",
+                        "Error processing product operation: " + e.getMessage(),
+                        null);
+            }
         }
     }
 
@@ -1140,26 +1106,30 @@ public class WorkerServer {
      */
     public static void main(String[] args) {
         try {
-            // Start multiple worker servers based on config
             Properties config = new Properties();
-            try (InputStream input = WorkerServer.class.getClassLoader().getResourceAsStream("config.properties")) {
+            try (InputStream input = 
+                     WorkerServer.class.getClassLoader()
+                                       .getResourceAsStream("config.properties")) {
                 config.load(input);
             } catch (IOException e) {
                 System.err.println("Unable to load configuration: " + e.getMessage());
             }
 
-            // Get the worker servers count from the config file
-            int workerCount = Integer.parseInt(config.getProperty("worker.count", "5"));
+            int workerCount = Integer.parseInt(
+                                  config.getProperty("worker.count", "5"));
+
+            // Load all sample data once for the entire JVM
+            loadSampleData();
 
             for (int i = 0; i < workerCount; i++) {
                 final int workerId = i;
                 new Thread(() -> {
                     try {
-                        WorkerServer worker = new WorkerServer(workerId);
-                        worker.loadSampleData();  // Call instance method on the instance
-                        worker.start();
+                        new WorkerServer(workerId).start();
                     } catch (Exception e) {
-                        System.err.println("Error starting worker " + workerId + ": " + e.getMessage());
+                        System.err.println("Error starting worker " 
+                                           + workerId + ": " 
+                                           + e.getMessage());
                     }
                 }).start();
             }

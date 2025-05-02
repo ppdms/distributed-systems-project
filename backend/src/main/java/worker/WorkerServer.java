@@ -495,7 +495,7 @@ public class WorkerServer {
 
         synchronized (productLock) {
             switch (operation.toUpperCase()) {
-                case "ADD": {
+                case "ADD_PRODUCT": {
                     models.Product product = (models.Product) operationData.get("product");
                     if (product == null) {
                         return new protocol.Response("ERROR", "No product data provided", null);
@@ -509,7 +509,7 @@ public class WorkerServer {
                             : new protocol.Response("ERROR", "Failed to add product", null);
                 }
 
-                case "UPDATE": {
+                case "UPDATE_PRODUCT": {
                     models.Product updateProduct = (models.Product) operationData.get("product");
                     if (updateProduct == null) {
                         return new protocol.Response("ERROR", "No product data provided for update", null);
@@ -547,7 +547,7 @@ public class WorkerServer {
                     return new protocol.Response("ERROR", "Product not found: " + productName, null);
                 }
 
-                case "DELETE": {
+                case "DELETE_PRODUCT": {
                     String productName = (String) operationData.get("productName");
                     if (productName == null || productName.isEmpty()) {
                         return new protocol.Response("ERROR", "No product name provided for deletion", null);

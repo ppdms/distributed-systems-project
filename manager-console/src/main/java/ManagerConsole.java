@@ -1,13 +1,38 @@
-package main.java;
-
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.net.Socket;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Scanner;
+import java.io.File;
+
+/*
+Στην λειτουργία manager θα πρέπει να μπορούν:
+● Να προσθέτουν καταστήματα
+● Να προσθέτουν/αφαιρούν διαθέσιμα προϊόντα  <--- unclear if we have implemented updating availability of products
+● Να προσθέτουν νέα προϊόντα ή να αφαιρούν παλιά
+● Να εμφανίζουν τις συνολικές πωλήσεις ανα προϊόν
+● Η διαχείριση μπορεί να γίνεται μέσω console application
+
+Αρχικά, όταν ένας manager επιθυμεί να προσθέσει ένα κατάστημα στην πλατφόρμα, θα
+πρέπει να δώσει την περιγραφή του καταστήματος με μορφή αρχείου json, όπως
+επισυνάπτεται, όπως επίσης ένα λογότυπο. Μπορείτε να έχετε ένα φάκελο που να περιέχει
+το json και το λογότυπο. Το path του λογότυπου θα περιέχεται μέσα στο json. Το json επίσης
+θα περιέχει ένα αριθμό από review και τη βαθμολογία του καταστήματος (1-5). Τέλος θα
+περιέχει και έναν πίνακα από τα προϊόντα που παρέχει και τις τιμές τους
+
+Ο manager θα μπορεί να προσθέσει ή να αφαιρέσει προϊόντα σε υπάρχοντα καταστήματα.
+Σε περίπτωση αφαίρεσης προϊόντος, το προϊόν απλά δεν θα εμφανιζεται στον πελάτη αλλά
+τα προΪόντα θα εμφανίζονται κανονικά στα manager queries.
+
+Επιπλέον θα μπορεί να αυξάνει ή να μειώνει το απόθεμα από υπάρχοντα προϊόντα
+Τέλος στην λειτουργία manager, θα πρέπει να μπορούν να εμφανιστούν οι συνολικές
+πωλήσεις ανα τύπο καταστημάτων και συνολικές πωλήσεις ανα κατηγορία προϊόντος
+*/
+
 
 /*
  * ManagerConsole is a command-line interface for managing food delivery stores.
@@ -17,49 +42,78 @@ public class ManagerConsole {
     private static final String MASTER_ADDRESS = "localhost";  // Master server address
     private static final int MASTER_PORT = 8080;  // Master server port
 
-    public static void main(String[] args) {
-        Scanner scanner = new Scanner(System.in);
-        String command;
+    private static Socket socket;
+    private static ObjectOutputStream out;
+    private static ObjectInputStream in;
 
-        System.out.println("\nWelcome to the Food Delivery Manager Console");
+    public static void main(String[] args) {
+        int retries = 0;
+        while (true) {
+            try {
+                socket = new Socket(MASTER_ADDRESS, MASTER_PORT);
+                // turn on TCP keep‐alive and disable Nagle so small writes don’t stall
+                socket.setKeepAlive(true);
+                socket.setTcpNoDelay(true);
+
+                out = new ObjectOutputStream(socket.getOutputStream());
+                in = new ObjectInputStream(socket.getInputStream());
+                break;
+            } catch (IOException e) {
+                retries++;
+                System.err.println("Cannot connect to Master: " + e.getMessage() +
+                                   " (attempt " + retries + "), retrying in 1s...");
+                try {
+                    Thread.sleep(1000);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+
+        Scanner scanner = new Scanner(System.in);
 
         while (true) {
-            System.out.println("\nPlease enter a command (add_store, update_store, remove_store, add_product, remove_product, view_sales, exit): ");
-            command = scanner.nextLine();
+            System.out.println("\nPlease select an option:");
+            System.out.println(" 1. Add Store");
+            System.out.println(" 2. Update Store");
+            System.out.println(" 3. Remove Store");
+            System.out.println(" 4. Add Product");
+            System.out.println(" 5. Remove Product");
+            System.out.println(" 6. View Sales");
+            System.out.println(" 7. Exit");
+            System.out.print("> ");
 
-            switch (command) {
-                case "add_store":
-                    System.out.println("Choose a store type (json or manual): ");
-                    String storeType = scanner.nextLine();
-                    if (storeType.equalsIgnoreCase("json")) {
-                        addStoreJson(scanner);
-                    } else if (storeType.equalsIgnoreCase("manual")) {
-                        addStore(scanner);
-                    } else {
-                        System.out.println("Invalid store type. Please choose 'json' or 'manual'.");
-                    }
+            String choice = scanner.nextLine().trim();
+            switch (choice) {
+                case "1":
+                    addStoreMenu(scanner);
                     break;
-                case "update_store":
+                case "2":
                     updateStore(scanner);
                     break;
-                case "remove_store":
+                case "3":
                     removeStore(scanner);
                     break;
-                case "add_product":
+                case "4":
                     addProduct(scanner);
                     break;
-                case "remove_product":
+                case "5":
                     removeProduct(scanner);
                     break;
-                case "view_sales":
+                case "6":
                     viewSales(scanner);
                     break;
-                case "exit":
+                case "7":
+                    try {
+                        in.close();
+                        out.close();
+                        socket.close();
+                    } catch (IOException ignore) {}
                     System.out.println("Exiting the Manager Console.");
                     scanner.close();
                     return;
                 default:
-                    System.out.println("Invalid command. Please try again.");
+                    System.out.println("Invalid selection.");
             }
         }
     }
@@ -70,11 +124,6 @@ public class ManagerConsole {
      */
     private static void addStore(Scanner scanner) {
         try {
-            // Create socket connection to the master server
-            Socket socket = new Socket(MASTER_ADDRESS, MASTER_PORT);
-            ObjectOutputStream out = new ObjectOutputStream(socket.getOutputStream());
-            ObjectInputStream in = new ObjectInputStream(socket.getInputStream());
-
             // Prompt user for store details
             System.out.println("Choose a store name: ");
             String storeName = scanner.nextLine();
@@ -103,14 +152,14 @@ public class ManagerConsole {
 
             protocol.Request request = new protocol.Request("STORE_OPERATION", operationData);
 
-            // Send request to master server
+            // clear any cache and send
+            out.reset();
             out.writeObject(request);
+            out.flush();
 
             // Receive response from master server
             protocol.Response response = (protocol.Response) in.readObject();
             System.out.println("Response: " + response.getStatus() + " - " + response.getMessage());
-
-            socket.close();
         } catch (Exception e) {
             System.out.println("Error adding store: " + e.getMessage());
         }
@@ -122,233 +171,60 @@ public class ManagerConsole {
      */
     private static void addStoreJson(Scanner scanner) {
         try {
-            // Prompt user for JSON filename
-            System.out.println("Enter the JSON filename (without path, e.g. 'new_store.json'): ");
-            String filename = scanner.nextLine().trim();
-
-            // Construct the full file path
-            String filePath = System.getProperty("user.dir") + "/sample-data/stores/" + filename;
-
+            // list JSON files in sample-data/stores
+            String dirPath = System.getProperty("user.dir") + "/sample-data/stores";
+            File dir = new File(dirPath);
+            String[] jsons = dir.list((d, n) -> n.toLowerCase().endsWith(".json"));
+            if (jsons == null || jsons.length == 0) {
+                System.out.println("No JSON files found in " + dirPath);
+                return;
+            }
+            System.out.println("Available store JSON files:");
+            for (int i = 0; i < jsons.length; i++) {
+                System.out.printf("  %d. %s%n", i+1, jsons[i]);
+            }
+            System.out.print("Select a file by number: ");
+            int idx = Integer.parseInt(scanner.nextLine().trim()) - 1;
+            if (idx < 0 || idx >= jsons.length) {
+                System.out.println("Invalid file selection.");
+                return;
+            }
+            String filename = jsons[idx];
+            String filePath = dirPath + "/" + filename;
             System.out.println("Loading store from: " + filePath);
 
-            // Load the store from the JSON file
             models.Store store = utils.DataLoader.loadStoreFromFile(filePath);
-
             if (store == null) {
                 System.out.println("Failed to load store from file.");
                 return;
             }
 
-            System.out.println("Store loaded successfully: " + store.getStoreName());
-            System.out.println("Products loaded: " + (store.getProducts() != null ? store.getProducts().size() : 0));
+            System.out.println("Store loaded: " + store.getStoreName()
+                               + " (" + store.getProducts().size() + " products)");
 
-            // Create socket connection to the master server
-            Socket socket = new Socket(MASTER_ADDRESS, MASTER_PORT);
-            ObjectOutputStream out = new ObjectOutputStream(socket.getOutputStream());
-            ObjectInputStream in = new ObjectInputStream(socket.getInputStream());
-
-            // Create request to add store
+            // send to master
             Map<String, Object> operationData = new HashMap<>();
             operationData.put("operation", "ADD");
             operationData.put("storeName", store.getStoreName());
             operationData.put("store", store);
 
             protocol.Request request = new protocol.Request("STORE_OPERATION", operationData);
-
-            // Send request to master server
+            out.reset();
             out.writeObject(request);
+            out.flush();
 
-            // Receive response from master server
-            protocol.Response response = (protocol.Response) in.readObject();
-            System.out.println("Response: " + response.getStatus() + " - " + response.getMessage());
-
-            socket.close();
-        } catch (java.io.FileNotFoundException e) {
-            System.out.println("Error: JSON file not found. Make sure the file exists in the sample-data/stores directory.");
-        } catch (IOException e) {
-            System.out.println("Error reading JSON file: " + e.getMessage());
-        } catch (Exception e) {
-            System.out.println("Error adding store from JSON: " + e.getMessage());
-            e.printStackTrace();
-        }
-    }
-
-/*
-    private static void updateStore(Scanner scanner) {
-        try {
-            // Prompt user for store name to update
-            System.out.println("Enter the name of the store to update: ");
-            String storeName = scanner.nextLine().trim();
-
-            // Step 1: Get current store data
-            boolean storeRetrieved = false;
-            Map<String, Object> storeData = null;
-            int retries = 0;
-            final int MAX_RETRIES = 10;
-
-            // Retry loop for getting store data
-            while (!storeRetrieved && retries < MAX_RETRIES) {
-                retries++;
-                try {
-                    System.out.println("Connecting to master server to retrieve store data (attempt " + retries + ")...");
-                    Socket socket = new Socket(MASTER_ADDRESS, MASTER_PORT);
-                    socket.setSoTimeout(5000);  // 5 second timeout
-
-                    // Create streams
-                    ObjectOutputStream out = new ObjectOutputStream(socket.getOutputStream());
-                    ObjectInputStream in = new ObjectInputStream(socket.getInputStream());
-
-                    // Send query request
-                    protocol.Request request = new protocol.Request("QUERY_OPERATION", "GET_STORE_" + storeName);
-                    out.writeObject(request);
-                    out.flush();
-
-                    // Get response
-                    protocol.Response response = (protocol.Response) in.readObject();
-
-                    // Check response
-                    if (response == null) {
-                        System.out.println("Received null response from server");
-                    } else if (!"OK".equals(response.getStatus())) {
-                        System.out.println("Store not found: " + storeName);
-                        socket.close();
-                        return;
-                    } else {
-                        storeData = (Map<String, Object>) response.getData();
-                        storeRetrieved = true;
-                    }
-
-                    // Clean up
-                    socket.close();
-
-                } catch (Exception e) {
-                    System.out.println("Error retrieving store data: " + e.getMessage());
-                    System.out.println("Waiting before retry...");
-                    try {
-                        Thread.sleep(2000);
-                    } catch (InterruptedException ie) {
-                        // Ignore
-                    }
-                }
-            }
-
-            // Check if we got the store data
-            if (!storeRetrieved || storeData == null) {
-                System.out.println("Failed to retrieve store data after " + MAX_RETRIES + " attempts");
+            Object raw = in.readObject();
+            if (!(raw instanceof protocol.Response)) {
+                System.out.println("Invalid response.");
                 return;
             }
-
-            // Step 2: Update the store
-            // Now prompt for updated values
-            System.out.println("\nUpdating store: " + storeName);
-            System.out.println("(Press Enter to keep current value)");
-
-            System.out.println("Current latitude: " + storeData.get("latitude"));
-            System.out.print("New latitude: ");
-            String latitudeInput = scanner.nextLine().trim();
-            double latitude = latitudeInput.isEmpty() ? 
-                             (Double) storeData.get("latitude") : 
-                             Double.parseDouble(latitudeInput);
-
-            System.out.println("Current longitude: " + storeData.get("longitude"));
-            System.out.print("New longitude: ");
-            String longitudeInput = scanner.nextLine().trim();
-            double longitude = longitudeInput.isEmpty() ? 
-                              (Double) storeData.get("longitude") : 
-                              Double.parseDouble(longitudeInput);
-
-            System.out.println("Current food category: " + storeData.get("foodCategory"));
-            System.out.print("New food category: ");
-            String foodCategoryInput = scanner.nextLine().trim();
-            String foodCategory = foodCategoryInput.isEmpty() ? 
-                                 (String) storeData.get("foodCategory") : 
-                                 foodCategoryInput;
-
-            System.out.println("Current store logo: " + storeData.get("storeLogo"));
-            System.out.print("New store logo: ");
-            String storeLogoInput = scanner.nextLine().trim();
-            String storeLogo = storeLogoInput.isEmpty() ? 
-                              (String) storeData.get("storeLogo") : 
-                              storeLogoInput;
-
-            // Create updated store object
-            models.Store updatedStore = new models.Store(
-                storeName, 
-                latitude, 
-                longitude, 
-                foodCategory, 
-                ((Number) storeData.get("stars")).intValue(), 
-                ((Number) storeData.get("noOfVotes")).intValue(), 
-                storeLogo,
-                new ArrayList<>(),  // Products will be maintained by the server
-                ((Number) storeData.get("totalRevenue")).doubleValue()  // Preserve existing revenue
-            );
-
-            // Wait before connecting again
-            System.out.println("\nPreparing to send update...");
-            try {
-                Thread.sleep(1000);
-            } catch (InterruptedException ie) {
-                // Ignore
-            }
-
-            // Step 3: Send the update
-            retries = 0;
-            boolean updateSent = false;
-
-            while (!updateSent && retries < MAX_RETRIES) {
-                retries++;
-                try {
-                    System.out.println("Connecting to master server to send update (attempt " + retries + ")...");
-                    Socket socket = new Socket(MASTER_ADDRESS, MASTER_PORT);
-                    socket.setSoTimeout(10000);  // 10 second timeout
-
-                    // Create streams
-                    ObjectOutputStream out = new ObjectOutputStream(socket.getOutputStream());
-                    ObjectInputStream in = new ObjectInputStream(socket.getInputStream());
-
-                    // Create request
-                    Map<String, Object> updateData = new HashMap<>();
-                    updateData.put("operation", "UPDATE");
-                    updateData.put("storeName", storeName);
-                    updateData.put("store", updatedStore);
-                    protocol.Request request = new protocol.Request("STORE_OPERATION", updateData);
-
-                    // Send request
-                    out.writeObject(request);
-                    out.flush();
-
-                    // Get response
-                    protocol.Response response = (protocol.Response) in.readObject();
-                    System.out.println("Response: " + response.getStatus() + " - " + response.getMessage());
-                    updateSent = true;
-
-                    // Clean up
-                    socket.close();
-
-                } catch (Exception e) {
-                    System.out.println("Error sending update: " + e.getMessage());
-                    if (retries < MAX_RETRIES) {
-                        System.out.println("Waiting before retry...");
-                        try {
-                            Thread.sleep(2000);
-                        } catch (InterruptedException ie) {
-                            // Ignore
-                        }
-                    }
-                }
-            }
-
-            if (!updateSent) {
-                System.out.println("Failed to send update after " + MAX_RETRIES + " attempts");
-            }
+            protocol.Response resp = (protocol.Response) raw;
+            System.out.println("Response: " + resp.getStatus() + " - " + resp.getMessage());
 
         } catch (Exception e) {
-            System.out.println("Error updating store: " + e.getMessage());
-            e.printStackTrace();
+            System.out.println("Error adding store from JSON: " + e.getMessage());
         }
     }
-*/
 
     /*
      * Updates an existing store in the system.
@@ -363,40 +239,31 @@ public class ManagerConsole {
             System.out.println("Enter the name of the store to update: ");
             String storeName = scanner.nextLine().trim();
 
-            // First, create a connection to fetch current store data
-            Socket getSocket = new Socket(MASTER_ADDRESS, MASTER_PORT);
-            ObjectOutputStream getOut = new ObjectOutputStream(getSocket.getOutputStream());
-            ObjectInputStream getIn = new ObjectInputStream(getSocket.getInputStream());
-
             // Create request to get store
             protocol.Request getRequest = new protocol.Request("QUERY_OPERATION", "GET_STORE_" + storeName);
 
             // Send request to master server
-            getOut.writeObject(getRequest);
-            getOut.flush();
+            out.reset();
+            out.writeObject(getRequest);
+            out.flush();
 
             // Receive response from master server with timeout
             protocol.Response getResponse = null;
             try {
-                getSocket.setSoTimeout(5000);  // 5 second timeout
-                getResponse = (protocol.Response) getIn.readObject();
+                getResponse = (protocol.Response) in.readObject();
                 retries++;
             } catch (java.net.SocketTimeoutException e) {
                 System.out.println("Retrying to get store data (attempt " + retries + ")...");
 
                 // Retry logic
                 while (retries < MAX_RETRIES) {
-                    getSocket.close();
-                    getSocket = new Socket(MASTER_ADDRESS, MASTER_PORT);
-                    getOut = new ObjectOutputStream(getSocket.getOutputStream());
-                    getIn = new ObjectInputStream(getSocket.getInputStream());
-                    getOut.writeObject(getRequest);
-                    getOut.flush();
-                    getResponse = (protocol.Response) getIn.readObject();
+                    out.reset();
+                    out.writeObject(getRequest);
+                    out.flush();
+                    getResponse = (protocol.Response) in.readObject();
 
                     if (getResponse == null || !"OK".equals(getResponse.getStatus())) {
                         System.out.println("Failed to get a valid response from server");
-                        getSocket.close();
                         retries++;
                         Thread.sleep(2000);  // Wait before retrying
                     }
@@ -406,20 +273,17 @@ public class ManagerConsole {
             // Check if we got a valid response
             if (getResponse == null) {
                 System.out.println("Failed to get response from server");
-                getSocket.close();
                 return;
             }
 
             // Check if store exists
             if (!"OK".equals(getResponse.getStatus())) {
                 System.out.println("Store not found: " + storeName);
-                getSocket.close();
                 return;
             }
 
             // Extract store data from response
             Map<String, Object> storeData = (Map<String, Object>) getResponse.getData();
-            getSocket.close();
 
             // Now prompt for updated values
             System.out.println("Updating store: " + storeName);
@@ -466,11 +330,6 @@ public class ManagerConsole {
                 0.0  // Revenue will be maintained by the server
             );
 
-            // Create a new connection for the update operation
-            Socket updateSocket = new Socket(MASTER_ADDRESS, MASTER_PORT);
-            ObjectOutputStream updateOut = new ObjectOutputStream(updateSocket.getOutputStream());
-            ObjectInputStream updateIn = new ObjectInputStream(updateSocket.getInputStream());
-
             // Create request to update store
             Map<String, Object> updateData = new HashMap<>();
             updateData.put("operation", "UPDATE");
@@ -480,13 +339,12 @@ public class ManagerConsole {
             protocol.Request updateRequest = new protocol.Request("STORE_OPERATION", updateData);
 
             // Send request to master server
-            updateOut.writeObject(updateRequest);
+            out.reset();
+            out.writeObject(updateRequest);
 
             // Receive response from master server
-            protocol.Response updateResponse = (protocol.Response) updateIn.readObject();
+            protocol.Response updateResponse = (protocol.Response) in.readObject();
             System.out.println("Response: " + updateResponse.getStatus() + " - " + updateResponse.getMessage());
-
-            updateSocket.close();
         } catch (Exception e) {
             System.out.println("Error updating store: " + e.getMessage());
             e.printStackTrace();
@@ -499,50 +357,127 @@ public class ManagerConsole {
      */
     private static void removeStore(Scanner scanner) {
         try {
-            // Create socket connection to the master server
-            Socket socket = new Socket(MASTER_ADDRESS, MASTER_PORT);
-            ObjectOutputStream out = new ObjectOutputStream(socket.getOutputStream());
-            ObjectInputStream in = new ObjectInputStream(socket.getInputStream());
-
-            // Prompt user for store name to remove
             System.out.println("Enter the name of the store to remove: ");
             String storeName = scanner.nextLine().trim();
 
-            // Create request to remove store
             Map<String, Object> operationData = new HashMap<>();
             operationData.put("operation", "DELETE");
             operationData.put("storeName", storeName);
 
             protocol.Request request = new protocol.Request("STORE_OPERATION", operationData);
 
-            // Send request to master server
+            out.reset();
             out.writeObject(request);
+            out.flush();
 
-            // Receive response from master server
-            protocol.Response response = (protocol.Response) in.readObject();
-            System.out.println("Response: " + response.getStatus() + " - " + response.getMessage());
-
-            socket.close();
+            Object raw = in.readObject();
+            if (!(raw instanceof protocol.Response)) {
+                System.out.println("No valid response from server.");
+            } else {
+                protocol.Response response = (protocol.Response) raw;
+                System.out.println("Response: " + response.getStatus() + " - " + response.getMessage());
+            }
         } catch (Exception e) {
             System.out.println("Error removing store: " + e.getMessage());
         }
     }
 
     private static void addProduct(Scanner scanner) {
-        // Implementation for adding a product
-        System.out.println("Adding a product...");
-        // Logic to connect to Master and send product data
+        try {
+            System.out.println("Enter store name for product addition:");
+            String storeName = scanner.nextLine().trim();
+            System.out.println("Enter product name:");
+            String productName = scanner.nextLine().trim();
+            System.out.println("Enter product price:");
+            double price = Double.parseDouble(scanner.nextLine().trim());
+            System.out.println("Enter initial stock quantity:");
+            int quantity = Integer.parseInt(scanner.nextLine().trim());
+
+            Map<String, Object> operationData = new HashMap<>();
+            operationData.put("operation",   "ADD_PRODUCT");
+            operationData.put("storeName",   storeName);
+            operationData.put("productName", productName);
+            operationData.put("price",       price);
+            operationData.put("quantity",    quantity);
+
+            protocol.Request request = new protocol.Request("PRODUCT_OPERATION", operationData);
+            out.reset();
+            out.writeObject(request);
+
+            protocol.Response response = (protocol.Response) in.readObject();
+            System.out.println("Response: " + response.getStatus() + " - " + response.getMessage());
+        } catch (Exception e) {
+            System.out.println("Error adding product: " + e.getMessage());
+        }
     }
 
     private static void removeProduct(Scanner scanner) {
-        // Implementation for removing a product
-        System.out.println("Removing a product...");
-        // Logic to connect to Master and remove product
+        try {
+            System.out.println("Enter store name for product removal:");
+            String storeName = scanner.nextLine().trim();
+            System.out.println("Enter product name to remove:");
+            String productName = scanner.nextLine().trim();
+
+            Map<String, Object> operationData = new HashMap<>();
+            operationData.put("operation",   "REMOVE_PRODUCT");
+            operationData.put("storeName",   storeName);
+            operationData.put("productName", productName);
+
+            protocol.Request request = new protocol.Request("PRODUCT_OPERATION", operationData);
+            out.reset();
+            out.writeObject(request);
+
+            protocol.Response response = (protocol.Response) in.readObject();
+            System.out.println("Response: " + response.getStatus() + " - " + response.getMessage());
+        } catch (Exception e) {
+            System.out.println("Error removing product: " + e.getMessage());
+        }
     }
 
     private static void viewSales(Scanner scanner) {
-        // Implementation for viewing sales
-        System.out.println("Viewing sales...");
-        // Logic to connect to Master and retrieve sales data
+        try {
+            // directly invoke the worker's PRODUCT_SALES_ANALYSIS endpoint
+            protocol.Request request = new protocol.Request("PRODUCT_SALES_ANALYSIS", null);
+            out.reset();
+            out.writeObject(request);
+            out.flush();
+
+            protocol.Response response = (protocol.Response) in.readObject();
+            if (!"OK".equals(response.getStatus())) {
+                System.out.println("Failed to retrieve sales: " + response.getMessage());
+                return;
+            }
+
+            @SuppressWarnings("unchecked")
+            Map<String, Object> analysis = (Map<String, Object>) response.getData();
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> details = (List<Map<String, Object>>) analysis.get("salesByProduct");
+
+            System.out.println("\nProduct Sales:");
+            for (Map<String, Object> m : details) {
+                System.out.printf("  %s – total: %.2f, qty: %d%n",
+                                  m.get("productName"),
+                                  m.get("totalSales"),
+                                  m.get("quantitySold"));
+            }
+        } catch (Exception e) {
+            System.out.println("Error viewing sales: " + e.getMessage());
+        }
+    }
+
+    // new helper to choose JSON vs Manual by number
+    private static void addStoreMenu(Scanner scanner) {
+        System.out.println("Select input method:");
+        System.out.println(" 1. JSON file");
+        System.out.println(" 2. Manual entry");
+        System.out.print("> ");
+        String sel = scanner.nextLine().trim();
+        if ("1".equals(sel)) {
+            addStoreJson(scanner);
+        } else if ("2".equals(sel)) {
+            addStore(scanner);
+        } else {
+            System.out.println("Invalid selection.");
+        }
     }
 }

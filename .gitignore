@@ -3,4 +3,7 @@
 backend/target
 common/target
 dummy-client/target
+manager-console/target
 build/
+manager-console/target/maven-status/maven-compiler-plugin/compile/default-compile/createdFiles.lst
+/manager-console/target

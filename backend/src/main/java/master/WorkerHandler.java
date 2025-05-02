@@ -588,6 +588,7 @@ public class WorkerHandler {
             this.workerId = workerId;
             this.socket = socket;
             this.out = new ObjectOutputStream(socket.getOutputStream());
+            this.out.flush();
             this.in = new ObjectInputStream(socket.getInputStream());
         }
 
@@ -782,17 +783,14 @@ public class WorkerHandler {
                     // Connect to the worker
                     Socket newSocket = new Socket(workerHost, workerPort);
                     newSocket.setKeepAlive(true);
-                    newSocket.setSoTimeout(15000);  // 15 second timeout
+                    newSocket.setTcpNoDelay(true);
 
-                    // Create output stream first, then flush it before creating input stream
                     ObjectOutputStream newOut = new ObjectOutputStream(newSocket.getOutputStream());
-                    newOut.flush();
-                    ObjectInputStream newIn = new ObjectInputStream(newSocket.getInputStream());
-
-                    // Connect to the worker
+                    newOut.flush();   // flush the header
+                    ObjectInputStream  newIn  = new ObjectInputStream(newSocket.getInputStream());
                     this.socket = newSocket;
-                    this.out = newOut;
-                    this.in = newIn;
+                    this.out    = newOut;
+                    this.in     = newIn;
 
                     // Small delay to ensure streams are fully established
                     try {

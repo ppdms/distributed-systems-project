@@ -125,12 +125,12 @@ public class WorkerServer {
         try (ServerSocket serverSocket = new ServerSocket(port)) {
             System.out.println("Worker is running on port: " + port);
 
-            // Continuously accept and process task requests
             while (true) {
-                // Wait for a connection from the Master
                 Socket clientSocket = serverSocket.accept();
+                // ensure the socket stays open for long‐lived Object streams
+                clientSocket.setKeepAlive(true);
+                clientSocket.setTcpNoDelay(true);
 
-                // Create a new thread to handle this task
                 new Thread(new WorkerTask(clientSocket)).start();
             }
         } catch (IOException e) {
@@ -159,7 +159,7 @@ public class WorkerServer {
          * and writes the result to the output stream.
          */
         @Override
-        public void run() {
+        public void run() {  // TODO: CHECK!
             try (
                 // Create streams for object serialization
                 ObjectInputStream in = new ObjectInputStream(clientSocket.getInputStream());

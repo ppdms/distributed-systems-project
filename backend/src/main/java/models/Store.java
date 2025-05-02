@@ -15,8 +15,9 @@ public class Store implements Serializable {
     private String storeLogo;
     private List<Product> products;
     private double totalRevenue;
+    private String priceCategory;
 
-    public Store(String storeName, double latitude, double longitude, String foodCategory, double stars, int noOfVotes, String storeLogo, List<Product> products, double totalRevenue) {
+    public Store(String storeName, double latitude, double longitude, String foodCategory, double stars, int noOfVotes, String storeLogo, List<Product> products, double totalRevenue, String priceCategory) {
         this.storeName = storeName;
         this.latitude = latitude;
         this.longitude = longitude;
@@ -26,6 +27,7 @@ public class Store implements Serializable {
         this.storeLogo = storeLogo;
         this.products = products;
         this.totalRevenue = totalRevenue;
+        this.priceCategory = priceCategory;
     }
 
     public String getStoreName() {
@@ -64,6 +66,10 @@ public class Store implements Serializable {
         return totalRevenue;
     }
 
+    public String getPriceCategory() {
+        return priceCategory;
+    }
+
     public void setStoreName(String storeName) {
         this.storeName = storeName;
     }
@@ -98,6 +104,10 @@ public class Store implements Serializable {
 
     public void setTotalRevenue(double totalRevenue) {
         this.totalRevenue = totalRevenue;
+    }
+
+    public void setPriceCategory(String priceCategory) {
+        this.priceCategory = priceCategory;
     }
 
     public void addRevenue(double amount) {

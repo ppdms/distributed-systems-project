@@ -1,3 +1,4 @@
+import java.io.File;
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
@@ -7,12 +8,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Scanner;
-import java.io.File;
 
 /*
 Στην λειτουργία manager θα πρέπει να μπορούν:
 ● Να προσθέτουν καταστήματα
-● Να προσθέτουν/αφαιρούν διαθέσιμα προϊόντα  <--- unclear if we have implemented updating availability of products
+● Να προσθέτουν/αφαιρούν διαθέσιμα προϊόντα
 ● Να προσθέτουν νέα προϊόντα ή να αφαιρούν παλιά
 ● Να εμφανίζουν τις συνολικές πωλήσεις ανα προϊόν
 ● Η διαχείριση μπορεί να γίνεται μέσω console application
@@ -79,36 +79,40 @@ public class ManagerConsole {
             System.out.println(" 3. Remove Store");
             System.out.println(" 4. Add Product");
             System.out.println(" 5. Remove Product");
-            System.out.println(" 6. View Sales");
-            System.out.println(" 7. Exit");
+            System.out.println(" 6. Update Product Stock");
+            System.out.println(" 7. View Sales");
+            System.out.println(" 8. Exit");
             System.out.print("> ");
 
             String choice = scanner.nextLine().trim();
             switch (choice) {
-                case "1":
-                    addStoreMenu(scanner);
+                case "1": 
+                    addStoreMenu(scanner); 
                     break;
-                case "2":
-                    updateStore(scanner);
+                case "2": 
+                    updateStore(scanner); 
                     break;
-                case "3":
-                    removeStore(scanner);
+                case "3": 
+                    removeStore(scanner); 
                     break;
-                case "4":
-                    addProduct(scanner);
+                case "4": 
+                    addProduct(scanner); 
                     break;
-                case "5":
-                    removeProduct(scanner);
+                case "5": 
+                    removeProduct(scanner); 
                     break;
-                case "6":
-                    viewSales(scanner);
+                case "6": 
+                    updateProductStock(scanner); 
                     break;
-                case "7":
-                    try {
-                        in.close();
-                        out.close();
-                        socket.close();
-                    } catch (IOException ignore) {}
+                case "7": 
+                    viewSales(scanner); 
+                    break;
+                case "8":
+                    try { 
+                        in.close(); 
+                        out.close(); 
+                        socket.close(); 
+                    } catch(IOException ignore){}
                     System.out.println("Exiting the Manager Console.");
                     scanner.close();
                     return;
@@ -431,6 +435,33 @@ public class ManagerConsole {
             System.out.println("Response: " + response.getStatus() + " - " + response.getMessage());
         } catch (Exception e) {
             System.out.println("Error removing product: " + e.getMessage());
+        }
+    }
+
+    private static void updateProductStock(Scanner scanner) {
+        try {
+            System.out.println("Enter store name:");
+            String storeName = scanner.nextLine().trim();
+            System.out.println("Enter product name:");
+            String productName = scanner.nextLine().trim();
+            System.out.println("Enter new stock quantity:");
+            int quantity = Integer.parseInt(scanner.nextLine().trim());
+
+            Map<String,Object> operationData = new HashMap<>();
+            operationData.put("operation",   "UPDATE_STOCK");
+            operationData.put("storeName",   storeName);
+            operationData.put("productName", productName);
+            operationData.put("quantity",    quantity);
+
+            protocol.Request request = new protocol.Request("PRODUCT_OPERATION", operationData);
+            out.reset();
+            out.writeObject(request);
+            out.flush();
+
+            protocol.Response response = (protocol.Response) in.readObject();
+            System.out.println("Response: " + response.getStatus() + " - " + response.getMessage());
+        } catch (Exception e) {
+            System.out.println("Error updating product stock: " + e.getMessage());
         }
     }
 

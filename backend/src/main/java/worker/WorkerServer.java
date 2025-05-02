@@ -481,102 +481,88 @@ public class WorkerServer {
      * Ensures thread safety by synchronizing on productLock.
      */
     private protocol.Response handleProductOperation(Object data) {
-        // Validate data
         if (!(data instanceof Map)) {
-            return new protocol.Response("ERROR",
-                    "Invalid product operation data format",
-                    null);
+            return new protocol.Response("ERROR", "Invalid product operation data format", null);
         }
-
-        Map<String, Object> operationData = (Map<String, Object>) data;
+        @SuppressWarnings("unchecked")
+        Map<String,Object> operationData = (Map<String,Object>) data;
         String operation = (String) operationData.get("operation");
         String storeName = (String) operationData.get("storeName");
 
-        if (operation == null || storeName == null) {
-            return new protocol.Response("ERROR",
-                    "Missing operation type or store name",
-                    null);
-        }
-
-        // Ensure the referenced store actually exists
         if (!storeExists(storeName)) {
-            return new protocol.Response("ERROR",
-                    "Store not found: " + storeName,
-                    null);
+            return new protocol.Response("ERROR", "Store not found: " + storeName, null);
         }
 
-        // Thread-safe block
         synchronized (productLock) {
-            try {
-                switch (operation.toUpperCase()) {
-                    case "ADD": {
-                        models.Product product = (models.Product) operationData.get("product");
-                        if (product == null) {
-                            return new protocol.Response("ERROR",
-                                    "No product data provided",
-                                    null);
-                        }
-                        if (productExists(storeName, product.getProductName())) {
-                            return new protocol.Response("ERROR",
-                                    "Product already exists: " + product.getProductName(),
-                                    null);
-                        }
-                        boolean success = addProductToMemory(storeName, product);
-                        return success
-                                ? new protocol.Response("OK", "Product added successfully", product.getProductName())
-                                : new protocol.Response("ERROR", "Failed to add product", null);
+            switch (operation.toUpperCase()) {
+                case "ADD": {
+                    models.Product product = (models.Product) operationData.get("product");
+                    if (product == null) {
+                        return new protocol.Response("ERROR", "No product data provided", null);
                     }
-
-                    case "UPDATE": {
-                        models.Product updateProduct = (models.Product) operationData.get("product");
-                        if (updateProduct == null) {
-                            return new protocol.Response("ERROR",
-                                    "No product data provided for update",
-                                    null);
-                        }
-                        if (!productExists(storeName, updateProduct.getProductName())) {
-                            return new protocol.Response("ERROR",
-                                    "Product not found: " + updateProduct.getProductName(),
-                                    null);
-                        }
-                        boolean updated = updateProductInMemory(storeName, updateProduct);
-                        return updated
-                                ? new protocol.Response("OK", "Product updated successfully", updateProduct.getProductName())
-                                : new protocol.Response("ERROR", "Failed to update product", null);
+                    if (productExists(storeName, product.getProductName())) {
+                        return new protocol.Response("ERROR", "Product already exists: " + product.getProductName(), null);
                     }
-
-                    case "DELETE": {
-                        String productName = (String) operationData.get("productName");
-                        if (productName == null || productName.isEmpty()) {
-                            return new protocol.Response("ERROR",
-                                    "No product name provided for deletion",
-                                    null);
-                        }
-                        if (!productExists(storeName, productName)) {
-                            return new protocol.Response("ERROR",
-                                    "Product not found: " + productName,
-                                    null);
-                        }
-                        boolean deleted = deleteProductFromMemory(storeName, productName);
-                        return deleted
-                                ? new protocol.Response("OK", "Product deleted successfully", productName)
-                                : new protocol.Response("ERROR", "Failed to delete product", null);
-                    }
-
-                    default:
-                        return new protocol.Response("ERROR",
-                                "Unknown product operation: " + operation,
-                                null);
+                    boolean success = addProductToMemory(storeName, product);
+                    return success
+                            ? new protocol.Response("OK", "Product added successfully", product.getProductName())
+                            : new protocol.Response("ERROR", "Failed to add product", null);
                 }
-            } catch (ClassCastException e) {
-                return new protocol.Response("ERROR",
-                        "Invalid data format for product operation: " + e.getMessage(),
-                        null);
-            } catch (Exception e) {
-                e.printStackTrace();
-                return new protocol.Response("ERROR",
-                        "Error processing product operation: " + e.getMessage(),
-                        null);
+
+                case "UPDATE": {
+                    models.Product updateProduct = (models.Product) operationData.get("product");
+                    if (updateProduct == null) {
+                        return new protocol.Response("ERROR", "No product data provided for update", null);
+                    }
+                    if (!productExists(storeName, updateProduct.getProductName())) {
+                        return new protocol.Response("ERROR", "Product not found: " + updateProduct.getProductName(), null);
+                    }
+                    boolean updated = updateProductInMemory(storeName, updateProduct);
+                    return updated
+                            ? new protocol.Response("OK", "Product updated successfully", updateProduct.getProductName())
+                            : new protocol.Response("ERROR", "Failed to update product", null);
+                }
+
+                case "UPDATE_STOCK": {
+                    String productName = (String) operationData.get("productName");
+                    int newQty = ((Number)operationData.get("quantity")).intValue();
+                    List<models.Product> products = productMemory.get(storeName);
+                    if (products == null) {
+                        return new protocol.Response("ERROR", "Store not found: " + storeName, null);
+                    }
+                    for (int i = 0; i < products.size(); i++) {
+                        models.Product p = products.get(i);
+                        if (p.getProductName().equals(productName)) {
+                            // replace with same type & price but new stock
+                            models.Product updated = new models.Product(
+                                p.getProductName(),
+                                p.getProductType(),
+                                newQty,
+                                p.getPrice()
+                            );
+                            products.set(i, updated);
+                            return new protocol.Response("OK", "Stock updated successfully", productName);
+                        }
+                    }
+                    return new protocol.Response("ERROR", "Product not found: " + productName, null);
+                }
+
+                case "DELETE": {
+                    String productName = (String) operationData.get("productName");
+                    if (productName == null || productName.isEmpty()) {
+                        return new protocol.Response("ERROR", "No product name provided for deletion", null);
+                    }
+                    if (!productExists(storeName, productName)) {
+                        return new protocol.Response("ERROR", "Product not found: " + productName, null);
+                    }
+                    boolean deleted = deleteProductFromMemory(storeName, productName);
+                    return deleted
+                            ? new protocol.Response("OK", "Product deleted successfully", productName)
+                            : new protocol.Response("ERROR", "Failed to delete product", null);
+                }
+
+                default:
+                    return new protocol.Response("ERROR", "Unknown product operation: " + operation, null);
             }
         }
     }

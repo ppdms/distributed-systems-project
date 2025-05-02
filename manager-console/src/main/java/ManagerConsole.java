@@ -423,7 +423,7 @@ public class ManagerConsole {
             String productName = scanner.nextLine().trim();
 
             Map<String, Object> operationData = new HashMap<>();
-            operationData.put("operation",   "REMOVE_PRODUCT");
+            operationData.put("operation", "DELETE");
             operationData.put("storeName",   storeName);
             operationData.put("productName", productName);
 

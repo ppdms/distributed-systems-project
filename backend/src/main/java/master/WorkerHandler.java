@@ -13,7 +13,9 @@ import java.util.Properties;
 import java.util.concurrent.ThreadLocalRandom;
 
 import enums.ConnectionState;
+import mapreduce.MapTask;
 import mapreduce.Mapper;
+import mapreduce.ReduceTask;
 import mapreduce.Reducer;
 import protocol.Request;
 import protocol.Response;
@@ -225,189 +227,299 @@ public class WorkerHandler {
     }
 
     /**
-     * Executes a MapReduce job by distributing map and reduce tasks across workers.
+     * Executes a DISTRIBUTED MapReduce job (like store filtering).
+     * It sends Map tasks to all workers, collects intermediate results,
+     * shuffles/partitions them, sends Reduce tasks, and combines final results.
      *
-     * @return The combined results from all reduce tasks
+     * @param mapper The Mapper implementation (must be Serializable).
+     * @param reducer The Reducer implementation (must be Serializable).
+     * @return The final aggregated result from the Reducer.
+     * @throws RuntimeException if the job fails.
      */
-    public Map<String, List<String>> executeMapReduceJob(
-            List<Map<String, List<String>>> mapInputPartitions,
+    public Map<String, List<String>> executeDistributedMapReduceJob(
             Mapper mapper,
             Reducer reducer) {
-
-        try {
-            // Step 1: Execute map tasks using worker threads
-            final List<Map<String, List<String>>> mapOutputs = new ArrayList<>();
-            final List<Thread> mapThreads = new ArrayList<>();
-            final List<MapTaskResult> mapResults = new ArrayList<>();
-            final Object mapLock = new Object();
-
-            // Submit map tasks to worker threads
-            for (int i = 0; i < mapInputPartitions.size(); i++) {
-                final int taskId = i;
-                final Map<String, List<String>> partition = mapInputPartitions.get(i);
-                final MapTaskResult result = new MapTaskResult();
-                mapResults.add(result);
-
-                Thread mapThread = new Thread(() -> {
-                    try {
-                        String mapTaskId = "map-" + taskId;
-                        mapreduce.MapTask mapTask = new mapreduce.MapTask(mapTaskId, partition, mapper);
-                        protocol.Request request = new protocol.Request("MAP_TASK", mapTask);
-                        protocol.Response response = (protocol.Response) processRequest(request);
-
-                        synchronized (mapLock) {
-                            if ("OK".equals(response.getStatus())) {
-                                result.setResult((Map<String, List<String>>) response.getData());
-                            } else {
-                                System.err.println("Map task failed: " + response.getMessage());
-                                result.setResult(new HashMap<>());
-                            }
-                            result.setCompleted(true);
-                            mapLock.notifyAll();
-                        }
-                    } catch (Exception e) {
-                        synchronized (mapLock) {
-                            result.setError(e);
-                            result.setCompleted(true);
-                            mapLock.notifyAll();
-                        }
-                    }
-                });
-
-                mapThread.setName("MapTask-" + taskId);
-                mapThread.start();
-                mapThreads.add(mapThread);
+        System.out.println("WorkerHandler starting distributed MR job...");
+        List<WorkerConnection> workers; // Get a snapshot of active workers
+        synchronized(workerMapLock) {
+            workers = new ArrayList<>(workerConnections.values());
+            if (workers.isEmpty()) {
+                System.err.println("No workers available for MapReduce job.");
+                return new HashMap<>();
             }
-
-            // Wait for all map tasks to complete
-            synchronized (mapLock) {
-                boolean allDone;
-                do {
-                    allDone = true;
-                    for (MapTaskResult r : mapResults) {
-                        if (!r.isCompleted()) {
-                            allDone = false;
-                            break;
-                        }
-                    }
-                    if (!allDone) {
-                        mapLock.wait(1000);
-                    }
-                } while (!allDone);
-
-                // Collect and check errors
-                for (MapTaskResult r : mapResults) {
-                    if (r.getError() != null) throw r.getError();
-                    mapOutputs.add(r.getResult());
-                }
-            }
-
-            // Step 2: Shuffle
-            Map<String, List<String>> shuffled = new HashMap<>();
-            for (Map<String, List<String>> out : mapOutputs) {
-                for (Map.Entry<String, List<String>> e : out.entrySet()) {
-                    shuffled.computeIfAbsent(e.getKey(), k -> new ArrayList<>())
-                            .addAll(e.getValue());
-                }
-            }
-
-            // Step 3: Partition for reduce
-            int reducers = Math.min(getWorkerCount(), 10);
-            List<Map<String, List<String>>> reducePartitions = partitionForReduce(shuffled, reducers);
-
-            // Step 4: Execute reduce tasks
-            final List<Map<String, List<String>>> reduceOutputs = new ArrayList<>();
-            final List<Thread> reduceThreads = new ArrayList<>();
-            final List<ReduceTaskResult> reduceResults = new ArrayList<>();
-            final Object reduceLock = new Object();
-
-            for (int i = 0; i < reducePartitions.size(); i++) {
-                final int taskId = i;
-                final Map<String, List<String>> part = reducePartitions.get(i);
-                final ReduceTaskResult result = new ReduceTaskResult();
-                reduceResults.add(result);
-
-                Thread t = new Thread(() -> {
-                    try {
-                        String reduceTaskId = "reduce-" + taskId;
-                        mapreduce.ReduceTask reduceTask = new mapreduce.ReduceTask(reduceTaskId, part, reducer);
-                        protocol.Request request = new protocol.Request("REDUCE_TASK", reduceTask);
-                        protocol.Response response = (protocol.Response) processRequest(request);
-
-                        synchronized (reduceLock) {
-                            if ("OK".equals(response.getStatus())) {
-                                result.setResult((Map<String, List<String>>) response.getData());
-                            } else {
-                                System.err.println("Reduce task failed: " + response.getMessage());
-                                result.setResult(new HashMap<>());
-                            }
-                            result.setCompleted(true);
-                            reduceLock.notifyAll();
-                        }
-                    } catch (Exception e) {
-                        synchronized (reduceLock) {
-                            result.setError(e);
-                            result.setCompleted(true);
-                            reduceLock.notifyAll();
-                        }
-                    }
-                });
-
-                t.setName("ReduceTask-" + taskId);
-                t.start();
-                reduceThreads.add(t);
-            }
-
-            // Wait for all reduce tasks
-            synchronized (reduceLock) {
-                boolean allDone;
-                do {
-                    allDone = true;
-                    for (ReduceTaskResult r : reduceResults) {
-                        if (!r.isCompleted()) {
-                            allDone = false;
-                            break;
-                        }
-                    }
-                    if (!allDone) reduceLock.wait(1000);
-                } while (!allDone);
-
-                for (ReduceTaskResult r : reduceResults) {
-                    if (r.getError() != null) throw r.getError();
-                    reduceOutputs.add(r.getResult());
-                }
-            }
-
-            // Step 5: Merge final results
-            Map<String, List<String>> finalMap = new HashMap<>();
-            for (Map<String, List<String>> out : reduceOutputs) {
-                finalMap.putAll(out);
-            }
-
-            // Cleanup threads
-            mapThreads.forEach(t -> { if (t.isAlive()) t.interrupt(); });
-            reduceThreads.forEach(t -> { if (t.isAlive()) t.interrupt(); });
-
-            return finalMap;
-
-        } catch (Exception e) {
-            e.printStackTrace();
-            return new HashMap<>();
         }
+
+        final List<MapTaskResult> mapResults = new ArrayList<>();
+        final List<Thread> mapThreads = new ArrayList<>();
+        final Object mapLock = new Object();
+        final Map<String, List<String>> allMapOutputs = new HashMap<>(); // Collect all intermediate KV pairs
+
+        // 1. Send Map Task to each worker
+        System.out.println("Sending Map tasks to " + workers.size() + " workers.");
+        for (WorkerConnection worker : workers) {
+            final MapTaskResult result = new MapTaskResult();
+            mapResults.add(result);
+            // Make worker final for lambda access
+            final WorkerConnection currentWorker = worker; 
+            
+            Thread mapThread = new Thread(() -> {
+                try {
+                    // Create a MapTask - worker executes mapper.map() on local data
+                    MapTask task = new MapTask(
+                        "map-job-" + System.nanoTime() + "-w" + currentWorker.workerId, // Use final variable
+                        new HashMap<>(), // Empty input data map
+                        mapper
+                    );
+                    Request mapRequest = new Request("MAP_TASK", task);
+                    // Use final variable for sendRequest call
+                    Response response = (Response) currentWorker.sendRequest(mapRequest);
+
+                    if (response != null && "OK".equals(response.getStatus()) && response.getData() instanceof Map) {
+                         @SuppressWarnings("unchecked")
+                         Map<String, List<String>> mapOutput = (Map<String, List<String>>) response.getData();
+                         result.setResult(mapOutput);
+                         // Use final variable for logging
+                         System.out.println("Worker " + currentWorker.workerId + " Map task completed.");
+                    } else {
+                        // Use final variable for error message
+                        throw new IOException("Map task failed or returned invalid data from worker " + currentWorker.workerId + ": " + (response != null ? response.getMessage() : "No response"));
+                    }
+                } catch (Exception e) {
+                    // Use final variable for error message
+                    System.err.println("Map task failed for worker " + currentWorker.workerId + ": " + e.getMessage());
+                    result.setError(e);
+                } finally {
+                    synchronized(mapLock) {
+                        result.setCompleted(true);
+                        mapLock.notify(); // Notify completion
+                    }
+                }
+            });
+            mapThreads.add(mapThread);
+            mapThread.start();
+        }
+
+        // Wait for all Map tasks to complete
+        int completedMapTasks = 0;
+        while (completedMapTasks < workers.size()) {
+            synchronized(mapLock) {
+                 completedMapTasks = 0;
+                 boolean allDone = true;
+                 for(MapTaskResult r : mapResults) {
+                    if (r.isCompleted()) {
+                         completedMapTasks++;
+                         if (r.getError() != null) {
+                            // Handle or rethrow error - simple approach: fail fast
+                            throw new RuntimeException("Map phase failed: " + r.getError().getMessage(), r.getError());
+                         }
+                    } else {
+                         allDone = false;
+                    }
+                 }
+                 if (!allDone) {
+                    try { mapLock.wait(5000); } // Wait with timeout
+                    catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new RuntimeException("Map phase interrupted", e); }
+                 }
+            }
+        }
+        System.out.println("All Map tasks completed.");
+
+        // Combine all map outputs
+        for (MapTaskResult r : mapResults) {
+            if (r.getResult() != null) {
+                r.getResult().forEach((key, values) -> 
+                    allMapOutputs.computeIfAbsent(key, k -> new ArrayList<>()).addAll(values)
+                );
+            }
+        }
+
+        // 2. Shuffle/Partition for Reduce - Simple: send all data for a key to one reducer task
+        final List<ReduceTaskResult> reduceResults = new ArrayList<>();
+        final List<Thread> reduceThreads = new ArrayList<>();
+        final Object reduceLock = new Object();
+        final Map<String, List<String>> finalResult = new HashMap<>();
+
+        // For simplicity, run one Reduce task on one worker (worker 0 if available)
+        System.out.println("Sending Reduce task(s)...");
+        WorkerConnection reduceWorker = null;
+        synchronized(workerMapLock) {
+             if (!workerConnections.isEmpty()) {
+                reduceWorker = workerConnections.get(0); // Assign to worker 0
+             }
+        }
+
+        if (reduceWorker == null) {
+            throw new RuntimeException("No worker available to run Reduce task");
+        }
+
+        final ReduceTaskResult result = new ReduceTaskResult();
+        reduceResults.add(result);
+        // Make worker final for lambda access
+        final WorkerConnection selectedReduceWorker = reduceWorker; 
+
+        Thread reduceThread = new Thread(() -> {
+            try {
+                 // Create ReduceTask with intermediate data and reducer (Correct order)
+                 ReduceTask task = new ReduceTask(
+                     "reduce-job-" + System.nanoTime(), 
+                     allMapOutputs, // Intermediate data
+                     reducer        // Reducer implementation
+                 );
+                 Request reduceRequest = new Request("REDUCE_TASK", task);
+                 Response response = (Response) selectedReduceWorker.sendRequest(reduceRequest);
+
+                 if (response != null && "OK".equals(response.getStatus()) && response.getData() instanceof Map) {
+                    @SuppressWarnings("unchecked")
+                    Map<String, List<String>> reduceOutput = (Map<String, List<String>>) response.getData();
+                    result.setResult(reduceOutput);
+                    System.out.println("Worker " + selectedReduceWorker.workerId + " Reduce task completed.");
+                 } else {
+                    throw new IOException("Reduce task failed or returned invalid data: " + (response != null ? response.getMessage() : "No response"));
+                 }
+            } catch (Exception e) {
+                System.err.println("Reduce task failed for worker " + selectedReduceWorker.workerId + ": " + e.getMessage());
+                result.setError(e);
+            } finally {
+                 synchronized(reduceLock) {
+                     result.setCompleted(true);
+                     reduceLock.notify();
+                 }
+            }
+        });
+        reduceThreads.add(reduceThread);
+        reduceThread.start();
+        
+        // Wait for Reduce task(s) to complete (only one in this simple version)
+        int completedReduceTasks = 0;
+        while (completedReduceTasks < 1) {
+            synchronized(reduceLock) {
+                completedReduceTasks = 0;
+                boolean allDone = true;
+                for(ReduceTaskResult r : reduceResults) {
+                   if (r.isCompleted()) {
+                        completedReduceTasks++;
+                        if (r.getError() != null) {
+                           throw new RuntimeException("Reduce phase failed: " + r.getError().getMessage(), r.getError());
+                        }
+                   } else {
+                        allDone = false;
+                   }
+                }
+                if (!allDone) {
+                   try { reduceLock.wait(5000); } 
+                   catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new RuntimeException("Reduce phase interrupted", e); }
+                }
+            }
+        }
+        System.out.println("All Reduce tasks completed.");
+
+        // Combine final results (only one result in this simple version)
+        for (ReduceTaskResult r : reduceResults) {
+             if (r.getResult() != null) {
+                 finalResult.putAll(r.getResult());
+             }
+        }
+
+        System.out.println("WorkerHandler finished distributed MR job.");
+        return finalResult;
     }
 
     /**
-     * Helper to partition data for reduce tasks.
+     * Handles manager aggregation queries by broadcasting to all workers and combining results.
      */
-    private List<Map<String,List<String>>> partitionForReduce(
-        Map<String,List<String>> data, int count) {
-        List<Map<String,List<String>>> parts = new ArrayList<>();
-        for (int i = 0; i < count; i++) parts.add(new HashMap<>());
-        int idx = 0;
-        for (String k : data.keySet()) {
-            parts.get(idx++ % count).put(k, data.get(k));
-        }
-        return parts;
+    public Response handleAggregateQuery(Request aggregateRequest) {
+         List<WorkerConnection> workers;
+         synchronized(workerMapLock) {
+            workers = new ArrayList<>(workerConnections.values());
+            if (workers.isEmpty()) {
+                 return new Response("ERROR", "No workers available for aggregation query", null);
+            }
+         }
+
+         final List<Response> responses = new ArrayList<>();
+         final List<Thread> queryThreads = new ArrayList<>();
+         final Object queryLock = new Object();
+         final List<Exception> errors = new ArrayList<>();
+
+         System.out.println("Broadcasting aggregation query [" + aggregateRequest.getRequestType() + "] to " + workers.size() + " workers.");
+
+         // Send query to all workers concurrently
+         for (WorkerConnection worker : workers) {
+             Thread queryThread = new Thread(() -> {
+                 Response response = null;
+                 Exception error = null;
+                 try {
+                    // Send the original request to the worker
+                    response = (Response) worker.sendRequest(aggregateRequest);
+                 } catch (IOException e) {
+                     System.err.println("Error sending aggregation query to worker " + worker.workerId + ": " + e.getMessage());
+                     error = e;
+                     // Optionally mark worker as failed/open circuit breaker
+                 } finally {
+                     synchronized(queryLock) {
+                         if (response != null) responses.add(response);
+                         if (error != null) errors.add(error);
+                         queryLock.notify();
+                     }
+                 }
+             });
+             queryThreads.add(queryThread);
+             queryThread.start();
+         }
+
+         // Wait for all responses (or errors)
+         int expectedResponses = workers.size();
+         while(responses.size() + errors.size() < expectedResponses) {
+            synchronized(queryLock) {
+                 if (responses.size() + errors.size() < expectedResponses) {
+                     try { queryLock.wait(5000); } // Wait with timeout
+                     catch (InterruptedException e) { Thread.currentThread().interrupt(); return new Response("ERROR", "Aggregation query interrupted", null); }
+                 }
+            }
+         }
+
+         System.out.println("Received " + responses.size() + " responses and " + errors.size() + " errors from workers for aggregation query.");
+
+         // Aggregate results (simple example: combine maps)
+         // This needs specific logic based on the query type (product sales vs store sales)
+         Map<String, Object> aggregatedData = new HashMap<>();
+         // Use array to make it effectively final for lambda
+         final double[] totalValueArr = {0.0};
+
+         for (Response res : responses) {
+             if ("OK".equals(res.getStatus()) && res.getData() instanceof Map) {
+                  @SuppressWarnings("unchecked")
+                  Map<String, Object> partialData = (Map<String, Object>) res.getData();
+                  // Specific aggregation logic depends on expected response structure
+                  partialData.forEach((key, value) -> {
+                      if (value instanceof Number) {
+                          double numValue = ((Number) value).doubleValue();
+                          if (key.equals("total")) { // Special handling for total
+                              totalValueArr[0] += numValue; // Modify array element
+                          } else {
+                              // aggregatedData is accessed sequentially here, so direct put is okay
+                              aggregatedData.put(key, ((Number)aggregatedData.getOrDefault(key, 0.0)).doubleValue() + numValue);
+                          }
+                      }
+                      // Handle other types if necessary
+                  });
+             } else {
+                  System.err.println("Worker returned non-OK status or invalid data for aggregation: " + res.getMessage());
+             }
+         }
+         
+         // Add the overall total if calculated
+         if (totalValueArr[0] > 0 || aggregatedData.containsKey("total")) { // Check if total was aggregated
+            aggregatedData.put("total", totalValueArr[0]); // Use value from array
+         }
+
+         // Check if any worker failed
+         if (!errors.isEmpty()) {
+              // Return partial success with aggregated data and error message
+              return new Response("PARTIAL_ERROR", "Aggregation completed with some worker failures", aggregatedData);
+         } else {
+              return new Response("OK", "Aggregation successful", aggregatedData);
+         }
     }
 
     /**

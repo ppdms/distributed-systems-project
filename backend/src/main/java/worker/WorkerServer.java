@@ -7,11 +7,14 @@ import java.io.ObjectOutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 
+import mapreduce.MapContext;
+import mapreduce.Mapper;
 import models.Store;
 
 /**
@@ -323,84 +326,99 @@ public class WorkerServer {
      * Ensures thread safety by synchronizing on storeLock.
      */
     private protocol.Response handleStoreOperation(Object data) {
-        // Validate input
         if (!(data instanceof Map)) {
             return new protocol.Response("ERROR", "Invalid store operation data format", null);
         }
-        Map<String, Object> operationData = (Map<String, Object>) data;
-        String operation = (String) operationData.get("operation");
-        if (operation == null) {
-            return new protocol.Response("ERROR", "Missing operation type", null);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> storeData = (Map<String, Object>) data;
+        String operation = (String) storeData.get("operation"); // e.g., "ADD", "UPDATE", "DELETE"
+        String storeName = (String) storeData.get("storeName");
+
+        if (operation == null || storeName == null) {
+            return new protocol.Response("ERROR", "Missing required fields for store operation", null);
         }
 
-        // Synchronized for thread-safe store operations
-        synchronized (storeLock) {
-            try {
-                switch (operation.toUpperCase()) {
-                    case "ADD": {
-                        models.Store store = (models.Store) operationData.get("store");
-                        if (store == null) {
-                            return new protocol.Response("ERROR", "No store data provided", null);
+        try {
+            // Use combined lock for operations affecting both store and product lists
+            // Or carefully manage nested locks if absolutely necessary
+            synchronized(storeLock) { // Outer lock for store existence check/add/remove
+                switch(operation.toUpperCase()) {
+                    case "ADD":
+                         if (storeMemory.containsKey(storeName)) {
+                             return new protocol.Response("ERROR", "Store already exists", null);
+                         }
+                         // Extract the Store object sent by the ManagerConsole
+                         if (!storeData.containsKey("store") || !(storeData.get("store") instanceof models.Store)) {
+                             return new protocol.Response("ERROR", "Missing or invalid store object in request", null);
+                         }
+                         models.Store storeToAdd = (models.Store) storeData.get("store");
+
+                         // Ensure products list is initialized if null (though DataLoader should handle this)
+                         if (storeToAdd.getProducts() == null) {
+                             storeToAdd.setProducts(new ArrayList<>());
+                         }
+                         List<models.Product> productsList = new ArrayList<>(storeToAdd.getProducts());
+
+                         // Re-calculate price category based on products in the received object,
+                         // as the one calculated by the client might not be trusted or up-to-date.
+                         // Or, trust the client's calculation if available and needed.
+                         // For now, let's use the store object's data directly.
+                         // Note: The Store object sent by ManagerConsole doesn't include priceCategory yet.
+                         // We might need to calculate it here or ensure ManagerConsole sends it.
+                         // Let's assume the Store object has all necessary fields populated by DataLoader.
+
+                         models.Store newStore = new models.Store(
+                             storeToAdd.getStoreName(), // Use name from object
+                             storeToAdd.getLatitude(),
+                             storeToAdd.getLongitude(),
+                             storeToAdd.getFoodCategory(),
+                             storeToAdd.getStars(),
+                             storeToAdd.getNoOfVotes(),
+                             storeToAdd.getStoreLogo(),
+                             productsList, // Use the validated/copied product list
+                             0.0, // Initial totalRevenue set by worker
+                             storeToAdd.getPriceCategory() // Use price category from the incoming object
+                         );
+
+                         // Add store to memory
+                         storeMemory.put(storeName, newStore);
+                         // Add products to productMemory separately under productLock
+                         synchronized(productLock) {
+                             // Ensure products passed in constructor are used
+                             productMemory.put(storeName, new ArrayList<>(newStore.getProducts()));
+                         }
+                         return new protocol.Response("OK", "Store added successfully", null);
+
+                    case "UPDATE":
+                         if (!storeMemory.containsKey(storeName)) {
+                            return new protocol.Response("ERROR", "Store not found for update", null);
+                         }
+                         models.Store existingStore = storeMemory.get(storeName);
+                         // Update fields based on storeData... 
+                         if (storeData.containsKey("Latitude")) existingStore.setLatitude(((Number)storeData.get("Latitude")).doubleValue());
+                         if (storeData.containsKey("Longitude")) existingStore.setLongitude(((Number)storeData.get("Longitude")).doubleValue());
+                         if (storeData.containsKey("FoodCategory")) existingStore.setFoodCategory((String)storeData.get("FoodCategory"));
+                         if (storeData.containsKey("Stars")) existingStore.setStars(((Number)storeData.get("Stars")).doubleValue());
+                         if (storeData.containsKey("NoOfVotes")) existingStore.setNoOfVotes(((Number)storeData.get("NoOfVotes")).intValue());
+                         if (storeData.containsKey("StoreLogo")) existingStore.setStoreLogo((String)storeData.get("StoreLogo"));
+                         // Note: Updating products list here is complex, usually handled via ProductOperations
+                         
+                         storeMemory.put(storeName, existingStore); // Re-put the updated store
+                         return new protocol.Response("OK", "Store updated successfully", null);
+
+                    case "DELETE":
+                        if (deleteStoreFromMemory(storeName)) {
+                            return new protocol.Response("OK", "Store deleted successfully", null);
+                        } else {
+                            return new protocol.Response("ERROR", "Failed to delete store (not found?)", null);
                         }
-                        if (storeExists(store.getStoreName())) {
-                            return new protocol.Response("ERROR", "Store already exists: " + store.getStoreName(), null);
-                        }
-                        boolean addSuccess = addStoreToMemory(store);
-                        if (addSuccess) {
-                            // Also add products from the store object
-                            List<models.Product> productsToAdd = store.getProducts();
-                            if (productsToAdd != null && !productsToAdd.isEmpty()) {
-                                synchronized (productLock) { // Ensure thread-safety for product ops
-                                    for (models.Product p : productsToAdd) {
-                                        // Use the existing helper to add each product
-                                        addProductToMemory(store.getStoreName(), p);
-                                    }
-                                }
-                            }
-                        }
-                        return addSuccess
-                                ? new protocol.Response("OK", "Store added successfully", store.getStoreName())
-                                : new protocol.Response("ERROR", "Failed to add store", null);
-                    }
-                    case "UPDATE": {
-                        models.Store updateStore = (models.Store) operationData.get("store");
-                        if (updateStore == null) {
-                            return new protocol.Response("ERROR", "No store data provided for update", null);
-                        }
-                        if (!storeExists(updateStore.getStoreName())) {
-                            return new protocol.Response("ERROR", "Store not found: " + updateStore.getStoreName(), null);
-                        }
-                        boolean updateSuccess = updateStoreInMemory(updateStore);
-                        return updateSuccess
-                                ? new protocol.Response("OK", "Store updated successfully", updateStore.getStoreName())
-                                : new protocol.Response("ERROR", "Failed to update store", null);
-                    }
-                    case "DELETE": {
-                        String storeName = (String) operationData.get("storeName");
-                        if (storeName == null || storeName.isEmpty()) {
-                            return new protocol.Response("ERROR", "No store name provided for deletion", null);
-                        }
-                        if (!storeExists(storeName)) {
-                            return new protocol.Response("ERROR", "Store not found: " + storeName, null);
-                        }
-                        boolean deleteSuccess = deleteStoreFromMemory(storeName);
-                        return deleteSuccess
-                                ? new protocol.Response("OK", "Store deleted successfully", storeName)
-                                : new protocol.Response("ERROR", "Failed to delete store", null);
-                    }
                     default:
-                        return new protocol.Response("ERROR", "Unknown store operation: " + operation, null);
+                         return new protocol.Response("ERROR", "Unknown store operation: " + operation, null);
                 }
-            } catch (ClassCastException e) {
-                return new protocol.Response("ERROR",
-                        "Invalid data format for operation: " + e.getMessage(),
-                        null);
-            } catch (Exception e) {
-                e.printStackTrace();
-                return new protocol.Response("ERROR",
-                        "Error processing store operation: " + e.getMessage(),
-                        null);
             }
+        } catch (Exception e) {
+            e.printStackTrace();
+            return new protocol.Response("ERROR", "Error processing store operation: " + e.getMessage(), null);
         }
     }
 
@@ -419,163 +437,154 @@ public class WorkerServer {
      * Adds a product to a store's product list in memory.
      */
     private boolean addProductToMemory(String storeName, models.Product product) {
-        try {
-            synchronized (productLock) {
-                List<models.Product> products = productMemory.get(storeName);
-                if (products == null) {
-                    products = new ArrayList<>();
-                    productMemory.put(storeName, products);
-                }
-                products.add(product);
-                System.out.println("Added product: " + product.getProductName()
-                                   + " to store: " + storeName);
-                return true;
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-            return false;
+        synchronized (productLock) {
+            productMemory.computeIfAbsent(storeName, k -> new ArrayList<>()).add(product);
+            return true; // Assume success if no exception
         }
     }
 
     /**
      * Updates an existing product in the specified store.
      */
-    private boolean updateProductInMemory(String storeName, models.Product updatedProduct) {
-        try {
-            synchronized (productLock) {
-                List<models.Product> products = productMemory.get(storeName);
-                if (products == null) {
-                    return false;
-                }
-                for (int i = 0; i < products.size(); i++) {
-                    if (products.get(i).getProductName()
-                                .equals(updatedProduct.getProductName())) {
-                        products.set(i, updatedProduct);
-                        System.out.println("Updated product: " + updatedProduct.getProductName()
-                                           + " in store: " + storeName);
-                        return true;
+    private boolean updateProductInMemory(String storeName, models.Product updatedProductData) {
+        synchronized (productLock) {
+            List<models.Product> products = productMemory.get(storeName);
+            if (products == null) return false;
+
+            for (int i = 0; i < products.size(); i++) {
+                models.Product currentProduct = products.get(i);
+                if (currentProduct.getProductName().equals(updatedProductData.getProductName())) {
+                    // Update fields if new values are provided 
+                    if (updatedProductData.getAvailableAmount() >= 0) {
+                        currentProduct.setAvailableAmount(updatedProductData.getAvailableAmount());
                     }
+                    if (updatedProductData.getPrice() >= 0) {
+                        currentProduct.setPrice(updatedProductData.getPrice());
+                    }
+                    if (updatedProductData.getProductType() != null) {
+                       currentProduct.setProductType(updatedProductData.getProductType());
+                    }
+                    products.set(i, currentProduct); // Update the list
+                    return true;
                 }
-                return false;
             }
-        } catch (Exception e) {
-            e.printStackTrace();
-            return false;
+            return false; // Product not found
         }
     }
 
     /**
-     * Removes a product from the specified store's product list in memory.
+     * Deletes (marks as inactive) a product from a store's product list in memory.
      */
-    private boolean deleteProductFromMemory(String storeName, String productName) {
-        try {
-            synchronized (productLock) {
-                List<models.Product> products = productMemory.get(storeName);
-                if (products == null) {
-                    return false;
-                }
-                boolean removed = products.removeIf(
-                        p -> p.getProductName().equals(productName));
-                if (removed) {
-                    System.out.println("Deleted product: " + productName
-                                       + " from store: " + storeName);
-                }
-                return removed;
+    private boolean deactivateProductInMemory(String storeName, String productName) {
+        synchronized (productLock) {
+            List<models.Product> products = productMemory.get(storeName);
+            if (products == null) {
+                return false; // Store or product list not found
             }
-        } catch (Exception e) {
-            e.printStackTrace();
-            return false;
+            for (models.Product product : products) {
+                if (product.getProductName().equals(productName)) {
+                    if (product.isActive()) {
+                        product.setActive(false);
+                        return true; // Marked as inactive
+                    }
+                    return false; // Already inactive
+                }
+            }
+            return false; // Product not found
         }
     }
 
     /**
-     * Processes product operations (add, update, delete).
-     * Ensures thread safety by synchronizing on productLock.
+     * Processes product operations (add, update, remove/deactivate)
      */
     private protocol.Response handleProductOperation(Object data) {
         if (!(data instanceof Map)) {
             return new protocol.Response("ERROR", "Invalid product operation data format", null);
         }
         @SuppressWarnings("unchecked")
-        Map<String,Object> operationData = (Map<String,Object>) data;
-        String operation = (String) operationData.get("operation");
-        String storeName = (String) operationData.get("storeName");
+        Map<String, Object> productData = (Map<String, Object>) data;
+        String operation = (String) productData.get("operation"); // e.g., "ADD", "UPDATE", "REMOVE"
+        String storeName = (String) productData.get("storeName");
+        String productName = (String) productData.get("productName");
 
-        if (!storeExists(storeName)) {
-            return new protocol.Response("ERROR", "Store not found: " + storeName, null);
+        if (operation == null || storeName == null || productName == null) {
+            return new protocol.Response("ERROR", "Missing required fields for product operation", null);
         }
 
-        synchronized (productLock) {
-            switch (operation.toUpperCase()) {
-                case "ADD_PRODUCT": {
-                    models.Product product = (models.Product) operationData.get("product");
-                    if (product == null) {
-                        return new protocol.Response("ERROR", "No product data provided", null);
-                    }
-                    if (productExists(storeName, product.getProductName())) {
-                        return new protocol.Response("ERROR", "Product already exists: " + product.getProductName(), null);
-                    }
-                    boolean success = addProductToMemory(storeName, product);
-                    return success
-                            ? new protocol.Response("OK", "Product added successfully", product.getProductName())
-                            : new protocol.Response("ERROR", "Failed to add product", null);
-                }
-
-                case "UPDATE_PRODUCT": {
-                    models.Product updateProduct = (models.Product) operationData.get("product");
-                    if (updateProduct == null) {
-                        return new protocol.Response("ERROR", "No product data provided for update", null);
-                    }
-                    if (!productExists(storeName, updateProduct.getProductName())) {
-                        return new protocol.Response("ERROR", "Product not found: " + updateProduct.getProductName(), null);
-                    }
-                    boolean updated = updateProductInMemory(storeName, updateProduct);
-                    return updated
-                            ? new protocol.Response("OK", "Product updated successfully", updateProduct.getProductName())
-                            : new protocol.Response("ERROR", "Failed to update product", null);
-                }
-
-                case "UPDATE_STOCK": {
-                    String productName = (String) operationData.get("productName");
-                    int newQty = ((Number)operationData.get("quantity")).intValue();
-                    List<models.Product> products = productMemory.get(storeName);
-                    if (products == null) {
-                        return new protocol.Response("ERROR", "Store not found: " + storeName, null);
-                    }
-                    for (int i = 0; i < products.size(); i++) {
-                        models.Product p = products.get(i);
-                        if (p.getProductName().equals(productName)) {
-                            // replace with same type & price but new stock
-                            models.Product updated = new models.Product(
-                                p.getProductName(),
-                                p.getProductType(),
-                                newQty,
-                                p.getPrice()
-                            );
-                            products.set(i, updated);
-                            return new protocol.Response("OK", "Stock updated successfully", productName);
+        try {
+            // Ensure the store exists before product operations (except maybe ADD?)
+            // synchronized (storeLock) { // Avoid nested locks if possible or manage carefully
+            //     if (!storeMemory.containsKey(storeName) && !operation.equalsIgnoreCase("ADD")) { // Check might be needed depending on requirements
+            //         return new protocol.Response("ERROR", "Store not found for product operation: " + storeName, null);
+            //     }
+            // }
+            
+            synchronized (productLock) { // Ensure thread safety for product operations
+                switch (operation.toUpperCase()) {
+                    case "ADD":
+                        // Check if product already exists (and is inactive?)
+                        if (productExists(storeName, productName, true)) { // Check includes inactive
+                           // Decide whether to reactivate or reject
+                           return new protocol.Response("ERROR", "Product already exists (potentially inactive)", null);
                         }
-                    }
-                    return new protocol.Response("ERROR", "Product not found: " + productName, null);
-                }
+                        // Extract product details from data
+                        String productType = (String) productData.get("productType");
+                        int availableAmount = ((Number) productData.get("availableAmount")).intValue();
+                        double price = ((Number) productData.get("price")).doubleValue();
+                        models.Product newProduct = new models.Product(productName, productType, availableAmount, price);
+                        // newProduct is active by default constructor
+                        if (addProductToMemory(storeName, newProduct)) {
+                            return new protocol.Response("OK", "Product added successfully", null);
+                        } else {
+                            // This might happen if the store doesn't exist in productMemory map yet
+                            return new protocol.Response("ERROR", "Failed to add product (store product list not found?)", null);
+                        }
 
-                case "DELETE_PRODUCT": {
-                    String productName = (String) operationData.get("productName");
-                    if (productName == null || productName.isEmpty()) {
-                        return new protocol.Response("ERROR", "No product name provided for deletion", null);
-                    }
-                    if (!productExists(storeName, productName)) {
-                        return new protocol.Response("ERROR", "Product not found: " + productName, null);
-                    }
-                    boolean deleted = deleteProductFromMemory(storeName, productName);
-                    return deleted
-                            ? new protocol.Response("OK", "Product deleted successfully", productName)
-                            : new protocol.Response("ERROR", "Failed to delete product", null);
-                }
+                    case "UPDATE":
+                        // Extract details to update (amount, price, etc.)
+                        models.Product updatedProductData = new models.Product(productName,
+                            (String) productData.getOrDefault("productType", null), // Use null to indicate no change
+                            ((Number) productData.getOrDefault("availableAmount", -1)).intValue(),
+                            ((Number) productData.getOrDefault("price", -1.0)).doubleValue()
+                        );
+                         // Optionally allow updating isActive status via update?
+                        // if (productData.containsKey("isActive")) {
+                        //    updatedProductData.setActive((Boolean)productData.get("isActive"));
+                        // }
+                        if (updateProductInMemory(storeName, updatedProductData)) {
+                            return new protocol.Response("OK", "Product updated successfully", null);
+                        } else {
+                            return new protocol.Response("ERROR", "Failed to update product (not found?)", null);
+                        }
 
-                default:
-                    return new protocol.Response("ERROR", "Unknown product operation: " + operation, null);
+                    case "REMOVE": // This now means deactivate
+                        if (deactivateProductInMemory(storeName, productName)) {
+                            return new protocol.Response("OK", "Product deactivated successfully", null);
+                        } else {
+                            return new protocol.Response("ERROR", "Failed to deactivate product (not found or already inactive?)", null);
+                        }
+
+                    default:
+                        return new protocol.Response("ERROR", "Unknown product operation: " + operation, null);
+                }
             }
+        } catch (Exception e) {
+            e.printStackTrace();
+            return new protocol.Response("ERROR", "Error processing product operation: " + e.getMessage(), null);
+        }
+    }
+
+    // Overload productExists to check active status
+    private boolean productExists(String storeName, String productName, boolean includeInactive) {
+        synchronized (productLock) {
+            List<models.Product> products = productMemory.get(storeName);
+            if (products == null) return false;
+            for (models.Product p : products) {
+                if (p.getProductName().equals(productName)) {
+                    return includeInactive || p.isActive();
+                }
+            }
+            return false;
         }
     }
 
@@ -588,50 +597,33 @@ public class WorkerServer {
         }
 
         String query = (String) data;
-        
+        boolean isManagerQuery = query.contains("_MANAGER"); // Simple flag check in query string
+        query = query.replace("_MANAGER", ""); // Clean the query string
+
         try {
             if (query.equals("GET_ALL_STORES")) {
                 // Return all stores as maps
                 synchronized (storeLock) {
                     List<Map<String, Object>> storesList = new ArrayList<>();
-
                     for (models.Store store : storeMemory.values()) {
-                        Map<String, Object> storeMap = convertStoreToMap(store);
-
-                        // Include product summary counts
-                        synchronized (productLock) {
-                            List<models.Product> storeProducts = productMemory.getOrDefault(store.getStoreName(), new ArrayList<>());
-                            storeMap.put("productCount", storeProducts.size());
-                        }
-
-                        storesList.add(storeMap);
+                        // Pass manager flag to include/exclude inactive products
+                        // For GET_ALL_STORES (typically client search), we don't include inactive products
+                        storesList.add(convertStoreToMap(store, false)); 
                     }
-
                     return new protocol.Response("OK", "Stores retrieved successfully", storesList);
                 }
             }
             else if (query.startsWith("GET_STORE_")) {
                 // Get a specific store and its products
                 String storeName = query.substring("GET_STORE_".length());
-
                 synchronized (storeLock) {
                     if (!storeMemory.containsKey(storeName)) {
                         return new protocol.Response("ERROR", "Store not found: " + storeName, null);
                     }
-
                     models.Store store = storeMemory.get(storeName);
-                    Map<String, Object> storeMap = convertStoreToMap(store);
-
-                    // Add products to the map
-                    List<Map<String, Object>> productsList = new ArrayList<>();
-                    synchronized (productLock) {
-                        List<models.Product> products = productMemory.getOrDefault(storeName, new ArrayList<>());
-                        for (models.Product product : products) {
-                            productsList.add(convertProductToMap(product));
-                        }
-                    }
-
-                    storeMap.put("products", productsList);
+                    // Pass manager flag to include/exclude inactive products
+                    Map<String, Object> storeMap = convertStoreToMap(store, isManagerQuery);
+                    // Products are now added within convertStoreToMap
                     return new protocol.Response("OK", "Store retrieved successfully", storeMap);
                 }
             }
@@ -661,8 +653,9 @@ public class WorkerServer {
     
     /**
      * Helper method that converts a Store model to a simple Map for client-side consumption
+     * Includes calculated price category.
      */
-    private Map<String, Object> convertStoreToMap(models.Store store) {
+    private Map<String, Object> convertStoreToMap(models.Store store, boolean includeInactiveProducts) {
         Map<String, Object> storeMap = new HashMap<>();
         storeMap.put("storeName", store.getStoreName());
         storeMap.put("latitude", store.getLatitude());
@@ -671,9 +664,60 @@ public class WorkerServer {
         storeMap.put("stars", store.getStars());
         storeMap.put("noOfVotes", store.getNoOfVotes());
         storeMap.put("storeLogo", store.getStoreLogo());
-        storeMap.put("products", store.getProducts());
         storeMap.put("totalRevenue", store.getTotalRevenue());
+
+        // Calculate and add price category dynamically
+        storeMap.put("priceCategory", calculatePriceCategory(store.getStoreName()));
+
+        // Add products separately, filtering based on flag
+        List<Map<String, Object>> productsList = new ArrayList<>();
+        synchronized (productLock) {
+            List<models.Product> products = productMemory.getOrDefault(store.getStoreName(), new ArrayList<>());
+            for (models.Product product : products) {
+                if (includeInactiveProducts || product.isActive()) {
+                    productsList.add(convertProductToMap(product));
+                }
+            }
+        }
+        storeMap.put("products", productsList);
+
         return storeMap;
+    }
+
+    // Overload for backward compatibility or simple cases (defaults to client view - active products only)
+    private Map<String, Object> convertStoreToMap(models.Store store) {
+        return convertStoreToMap(store, false); // Default: don't include inactive products
+    }
+
+    /**
+     * Calculates the price category for a given store based on the average price of its active products.
+     */
+    private String calculatePriceCategory(String storeName) {
+        synchronized (productLock) {
+            List<models.Product> products = productMemory.getOrDefault(storeName, new ArrayList<>());
+            double sum = 0;
+            int count = 0;
+            for (models.Product p : products) {
+                // Only consider active products for price category calculation
+                if (p.isActive()) {
+                    sum += p.getPrice();
+                    count++;
+                }
+            }
+
+            if (count == 0) {
+                return "$"; // Default or handle as appropriate if no active products
+            }
+
+            double averagePrice = sum / count;
+            if (averagePrice <= 5.0) {
+                return "$";
+            } else if (averagePrice <= 15.0) {
+                return "$$";
+            } else {
+                return "$$$";
+            }
+        }
     }
 
     /**
@@ -685,6 +729,7 @@ public class WorkerServer {
         productMap.put("type", product.getProductType());
         productMap.put("availableAmount", product.getAvailableAmount());
         productMap.put("price", product.getPrice());
+        productMap.put("isActive", product.isActive());
         return productMap;
     }
 
@@ -708,7 +753,6 @@ public class WorkerServer {
         }
         orderMap.put("items", itemsList);
         orderMap.put("totalAmount", order.getTotalAmount());
-        orderMap.put("orderStatus", order.getOrderStatus());
 
         return orderMap;
     }
@@ -717,19 +761,75 @@ public class WorkerServer {
      * Executes a map task as part of a MapReduce operation
      */
     private Object executeMapTask(mapreduce.MapTask mapTask) {
+        MapContext context = new MapContext();
         try {
-            // Execute the map function and get intermediate results
-            Map<String, List<String>> result = mapTask.execute();
+            // Prepare input data from local memory
+            Map<String, List<String>> localInputData = new HashMap<>();
+            synchronized (storeLock) {
+                for (Map.Entry<String, models.Store> entry : storeMemory.entrySet()) {
+                    // Serialize the Store object to JSON String
+                    // Assuming a utility method serializeStoreToJson exists or we implement it
+                    String storeJson = serializeStoreToJson(entry.getValue());
+                    localInputData.put(entry.getKey(), Collections.singletonList(storeJson));
+                }
+            }
 
-            // Return success response with the intermediate data
-            return new protocol.Response("OK", 
-                    "Map task completed: " + mapTask.getTaskId(), 
-                    result);
+            // Execute the map function using the mapper from the task
+            // and the prepared local data
+            Mapper mapper = mapTask.getMapper();
+            for (Map.Entry<String, List<String>> entry : localInputData.entrySet()) {
+                mapper.map(entry.getKey(), entry.getValue(), context);
+            }
+
+            // Return success response with the intermediate data from the context
+            return new protocol.Response("OK",
+                    "Map task completed: " + mapTask.getTaskId(),
+                    context.getIntermediateData());
         } catch (Exception e) {
             e.printStackTrace();
-            return new protocol.Response("ERROR", 
-                    "Map task execution failed: " + e.getMessage(), 
+            return new protocol.Response("ERROR",
+                    "Map task execution failed: " + e.getMessage(),
                     null);
+        }
+    }
+
+    // Helper method to serialize Store to JSON (implementation needed or reuse existing)
+    private String serializeStoreToJson(models.Store store) {
+        // Example implementation (adapt as needed, e.g., using org.json or Gson)
+        // This is similar to the one in StoreFilterMapper, consider placing in a shared utility class
+        try {
+            org.json.JSONObject storeJson = new org.json.JSONObject();
+            storeJson.put("storeName", store.getStoreName());
+            storeJson.put("latitude", store.getLatitude());
+            storeJson.put("longitude", store.getLongitude());
+            storeJson.put("foodCategory", store.getFoodCategory());
+            storeJson.put("stars", store.getStars());
+            storeJson.put("noOfVotes", store.getNoOfVotes());
+            storeJson.put("storeLogo", store.getStoreLogo());
+            storeJson.put("totalRevenue", store.getTotalRevenue());
+            storeJson.put("priceCategory", store.getPriceCategory()); // Include price category
+
+            org.json.JSONArray productsArray = new org.json.JSONArray();
+            List<models.Product> products = store.getProducts();
+            if (products != null) {
+                for (models.Product product : products) {
+                    // Only include active products in the serialized version for filtering?
+                    // Or rely on mapper/reducer to handle this? Let's include all for now.
+                    org.json.JSONObject productJson = new org.json.JSONObject();
+                    productJson.put("productName", product.getProductName());
+                    productJson.put("type", product.getProductType()); // Make sure field name matches deserialization
+                    productJson.put("availableAmount", product.getAvailableAmount());
+                    productJson.put("price", product.getPrice());
+                    productJson.put("isActive", product.isActive());
+                    productsArray.put(productJson);
+                }
+            }
+            storeJson.put("products", productsArray);
+
+            return storeJson.toString();
+        } catch (org.json.JSONException e) {
+            System.err.println("Error serializing store to JSON: " + e.getMessage());
+            return "{}"; // Return empty JSON object on error
         }
     }
 
@@ -791,6 +891,7 @@ public class WorkerServer {
                     if (!orderMemory.containsKey(storeId)) {
                         orderMemory.put(storeId, new ArrayList<>());
                     }
+                    
                     orderMemory.get(storeId).add(order);
 
                     // Log the new order
@@ -799,61 +900,9 @@ public class WorkerServer {
                     // Return success response with order ID
                     return new protocol.Response("OK", "Order processed successfully", order.getOrderId());
                 }
-                else if (data instanceof Map) {
-                    // Handle order status update
-                    Map<String, Object> orderUpdate = (Map<String, Object>) data;
-                    String orderId = (String) orderUpdate.get("orderId");
-                    String storeId = (String) orderUpdate.get("storeId");
-                    String newStatusStr = (String) orderUpdate.get("status");
 
-                    if (orderId == null || storeId == null || newStatusStr == null) {
-                        return new protocol.Response("ERROR", "Missing required fields for order update", null);
-                    }
-
-                    // Convert the string to enum
-                    enums.OrderStatus newStatusEnum;
-                    try {
-                        newStatusEnum = enums.OrderStatus.valueOf(newStatusStr);
-                    } catch (IllegalArgumentException e) {
-                        return new protocol.Response("ERROR", "Invalid order status: " + newStatusStr, null);
-                    }
-
-                    // Find and update the order
-                    boolean updated = false;
-
-                    if (orderMemory.containsKey(storeId)) {
-                        for (models.Order order : orderMemory.get(storeId)) {
-                            if (order.getOrderId().equals(orderId)) {
-                                // Check if status transition is valid
-                                if (!isValidStatusTransition(order.getOrderStatus(), newStatusEnum)) {
-                                    return new protocol.Response("ERROR", "Invalid status transition from " + order.getOrderStatus().toString() + " to " + newStatusEnum.getStatus(), null);
-                                }
-
-                                // Handle canceled orders (return products to inventory)
-                                if (newStatusEnum == enums.OrderStatus.CANCELLED && order.getOrderStatus() != enums.OrderStatus.DELIVERED) {
-                                    returnProductsToInventory(storeId, order.getItems());
-                                }
-
-                                // Update the status
-                                order.setOrderStatus(newStatusEnum);
-                                updated = true;
-
-                                // Log the status update
-                                System.out.println("Order " + orderId + " status updated to: " + newStatusEnum.getStatus());
-                                break;
-                            }
-                        }
-                    }
-
-                    if (updated) {
-                        return new protocol.Response("OK", "Order status updated successfully", orderId);
-                    } else {
-                        return new protocol.Response("ERROR", "Order not found: " + orderId, null);
-                    }
-                }
-
-                // Invalid data type
-                return new protocol.Response("ERROR", "Invalid order data type", null);
+                // Invalid data type if not models.Order
+                return new protocol.Response("ERROR", "Invalid order data type, expected models.Order", null);
 
             } catch (Exception e) {
                 e.printStackTrace();
@@ -925,105 +974,53 @@ public class WorkerServer {
     }
 
     /**
-     * Returns products to inventory when an order is canceled
-     */
-    private void returnProductsToInventory(String storeId, List<models.Order.OrderItem> items) {
-        synchronized (productLock) {
-            List<models.Product> storeProducts = productMemory.get(storeId);
-
-            if (storeProducts == null) return;
-
-            for (models.Order.OrderItem item : items) {
-                for (int i = 0; i < storeProducts.size(); i++) {
-                    models.Product product = storeProducts.get(i);
-
-                    if (product.getProductName().equals(item.getProductName())) {
-                        // Create a new product with updated quantity to maintain immutability
-                        models.Product updatedProduct = new models.Product(
-                            product.getProductName(),
-                            product.getProductType(),
-                            product.getAvailableAmount() + item.getQuantity(),
-                            product.getPrice()
-                        );
-
-                        // Update the product in the list
-                        storeProducts.set(i, updatedProduct);
-                        break;
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Validates if a status transition is allowed
-     * This enforces the order state machine:
-     * PENDING -> PROCESSING -> DELIVERING -> DELIVERED
-     * PENDING/PROCESSING/DELIVERING -> CANCELED
-     */
-    private boolean isValidStatusTransition(enums.OrderStatus currentStatus, enums.OrderStatus newStatus) {
-        if (currentStatus == null || newStatus == null) {
-            return false;
-        }
-
-        // Allow any status to stay the same
-        if (currentStatus.equals(newStatus)) {
-            return true;
-        }
-
-        // Define the allowed transitions
-        switch (currentStatus) {
-            case PENDING:
-                return newStatus == enums.OrderStatus.CONFIRMED || newStatus == enums.OrderStatus.CANCELLED;
-            case CONFIRMED:
-                return newStatus == enums.OrderStatus.SHIPPED || newStatus == enums.OrderStatus.CANCELLED;
-            case SHIPPED:
-                return newStatus == enums.OrderStatus.DELIVERED || newStatus == enums.OrderStatus.CANCELLED;
-            case DELIVERED:
-                return false;  // Delivered is a final state
-            case CANCELLED:
-                return false;  // Cancelled is a final state
-            default:
-                return false;
-        }
-    }
-
-    /**
      * Performs product sales analysis on the provided data
      * This method calculates total sales for each product across all orders.
      */
     private protocol.Response productSalesAnalysis(Object data) {
         try {
-            // Map to store total sales for each product
-            Map<String, Double> productSales = new HashMap<>();
-            // Map to store total quantity sold for each product
-            Map<String, Integer> productQuantities = new HashMap<>();
+            // Map to store total sales for each product category
+            Map<String, Double> categorySales = new HashMap<>();
+            // Map to store total quantity sold for each product category
+            Map<String, Integer> categoryQuantities = new HashMap<>();
+            // Map to quickly find product type by product name (needs pre-computation)
+            Map<String, String> productTypeMap = new HashMap<>();
+
+            // Pre-compute product name -> product type mapping for efficiency
+            // Requires synchronizing on productLock
+            synchronized(productLock) {
+                for(List<models.Product> productList : productMemory.values()) {
+                    for(models.Product product : productList) {
+                        // Store the first encountered type if duplicates exist across stores (unlikely based on model)
+                        productTypeMap.putIfAbsent(product.getProductName(), product.getProductType());
+                    }
+                }
+            }
+
 
             synchronized (orderLock) {
                 // Iterate over all orders in all stores
                 for (List<models.Order> orderList : orderMemory.values()) {
                     for (models.Order order : orderList) {
-                        // Skip canceled or failed orders
-                        if ("CANCELED".equals(order.getOrderStatus()) || "FAILED".equals(order.getOrderStatus())) {
-                            continue;
-                        }
-
                         // Process each order item
                         for (models.Order.OrderItem item : order.getItems()) {
                             String productName = item.getProductName();
+                            // Look up the product type
+                            String productType = productTypeMap.getOrDefault(productName, "Unknown"); // Default if product missing?
+
                             double itemTotal = item.getPrice() * item.getQuantity();
                             int itemQuantity = item.getQuantity();
 
-                            // Update sales
-                            productSales.put(
-                                productName, 
-                                productSales.getOrDefault(productName, 0.0) + itemTotal
+                            // Update sales by category
+                            categorySales.put(
+                                productType,
+                                categorySales.getOrDefault(productType, 0.0) + itemTotal
                             );
 
-                            // Update quantities
-                            productQuantities.put(
-                                productName, 
-                                productQuantities.getOrDefault(productName, 0) + itemQuantity
+                            // Update quantities by category
+                            categoryQuantities.put(
+                                productType,
+                                categoryQuantities.getOrDefault(productType, 0) + itemQuantity
                             );
                         }
                     }
@@ -1033,36 +1030,36 @@ public class WorkerServer {
             // Create result structure with sales data
             Map<String, Object> analysisResult = new HashMap<>();
 
-            // Convert product sales to a list of maps for easier client-side handling
-            List<Map<String, Object>> salesDetails = new ArrayList<>();
-            for (String productName : productSales.keySet()) {
-                Map<String, Object> productDetail = new HashMap<>();
-                productDetail.put("productName", productName);
-                productDetail.put("totalSales", productSales.get(productName));
-                productDetail.put("quantitySold", productQuantities.get(productName));
-                salesDetails.add(productDetail);
+            // Convert category sales to a list of maps for easier client-side handling
+            List<Map<String, Object>> categoryDetails = new ArrayList<>();
+            for (String productType : categorySales.keySet()) {
+                Map<String, Object> categoryDetail = new HashMap<>();
+                categoryDetail.put("productCategory", productType); // Use 'productCategory' key
+                categoryDetail.put("totalSales", categorySales.get(productType));
+                categoryDetail.put("quantitySold", categoryQuantities.get(productType));
+                categoryDetails.add(categoryDetail);
             }
 
             // Sort by total sales (highest first)
-            salesDetails.sort((a, b) -> Double.compare((Double)b.get("totalSales"), (Double)a.get("totalSales")));
+            categoryDetails.sort((a, b) -> Double.compare((Double)b.get("totalSales"), (Double)a.get("totalSales")));
 
-            // Add the sorted list to the result
-            analysisResult.put("salesByProduct", salesDetails);
+            // Add the sorted list to the result under a new key
+            analysisResult.put("salesByCategory", categoryDetails); // Use 'salesByCategory' key
 
-            // Add summary statistics
-            double totalSales = productSales.values().stream().mapToDouble(Double::doubleValue).sum();
-            int totalItems = productQuantities.values().stream().mapToInt(Integer::intValue).sum();
+            // Add summary statistics (remains the same logic, but derived from category totals)
+            double totalSales = categorySales.values().stream().mapToDouble(Double::doubleValue).sum();
+            int totalItems = categoryQuantities.values().stream().mapToInt(Integer::intValue).sum();
             analysisResult.put("totalSales", totalSales);
             analysisResult.put("totalItemsSold", totalItems);
-            analysisResult.put("productCount", productSales.size());
+            analysisResult.put("categoryCount", categorySales.size()); // Count categories instead of products
 
             // Include timestamp of analysis
             analysisResult.put("analysisTimestamp", System.currentTimeMillis());
 
-            return new protocol.Response("OK", "Sales analysis completed", analysisResult);
+            return new protocol.Response("OK", "Sales analysis by category completed", analysisResult);
         } catch (Exception e) {
             e.printStackTrace();
-            return new protocol.Response("ERROR", "Sales analysis failed: " + e.getMessage(), null);
+            return new protocol.Response("ERROR", "Sales analysis by category failed: " + e.getMessage(), null);
         }
     }
 

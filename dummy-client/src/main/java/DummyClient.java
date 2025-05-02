@@ -8,7 +8,6 @@ import java.util.Map;
 import java.util.Scanner;
 import java.util.UUID;
 
-import enums.OrderStatus;
 import models.Order;
 import models.Order.OrderItem;
 import protocol.Request;
@@ -167,8 +166,7 @@ public class DummyClient {
                             customerId,
                             storeId,
                             items,
-                            totalAmount,
-                            OrderStatus.PENDING
+                            totalAmount
                         );
                         out.writeObject(new Request("ORDER_PROCESSING", order));
 

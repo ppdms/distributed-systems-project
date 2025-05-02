@@ -224,12 +224,12 @@ public class ManagerConsole {
                 priceCategory = "$$$";
             }
 
-            // Set the calculated price category on the store object
-            store.setPriceCategory(priceCategory);
-
             System.out.println("Store loaded: " + store.getStoreName()
                                + " (" + store.getProducts().size() + " products)"
-                               + " - Price Category: " + store.getPriceCategory());
+                               + " - Price Category: " + priceCategory);
+
+            // Set the calculated price category on the store object
+            store.setPriceCategory(priceCategory);
 
             // send to master
             Map<String, Object> operationData = new HashMap<>();
@@ -346,6 +346,9 @@ public class ManagerConsole {
                               (String) storeData.get("storeLogo") : 
                               storeLogoInput;
 
+            // Fetch priceCategory from existing data, default to null if not found
+            String priceCategory = (String) storeData.getOrDefault("priceCategory", null);
+
             // Create updated store object with existing ratings and products
             models.Store updatedStore = new models.Store(
                 storeName, 
@@ -357,7 +360,7 @@ public class ManagerConsole {
                 storeLogo,
                 new ArrayList<models.Product>(),  // Products will be maintained by the server, ensure type
                 0.0,  // Revenue will be maintained by the server
-                null // Added null for priceCategory
+                priceCategory // Pass fetched or default priceCategory
             );
 
             // Create request to update store
@@ -433,9 +436,12 @@ public class ManagerConsole {
             models.Product product = new models.Product(productName, productType, quantity, price);
 
             Map<String, Object> operationData = new HashMap<>();
-            operationData.put("operation",   "ADD_PRODUCT");
+            operationData.put("operation",   "ADD");
             operationData.put("storeName",   storeName);
-            operationData.put("product",     product);
+            operationData.put("productName", productName);
+            operationData.put("productType", productType);
+            operationData.put("availableAmount", quantity);
+            operationData.put("price", price);
 
             protocol.Request request = new protocol.Request("PRODUCT_OPERATION", operationData);
             out.reset();
@@ -460,7 +466,7 @@ public class ManagerConsole {
             String productName = scanner.nextLine().trim();
 
             Map<String, Object> operationData = new HashMap<>();
-            operationData.put("operation", "DELETE_PRODUCT");
+            operationData.put("operation", "REMOVE");
             operationData.put("storeName",   storeName);
             operationData.put("productName", productName);
 
@@ -489,10 +495,10 @@ public class ManagerConsole {
             int quantity = Integer.parseInt(scanner.nextLine().trim());
 
             Map<String,Object> operationData = new HashMap<>();
-            operationData.put("operation",   "UPDATE_STOCK");
+            operationData.put("operation",   "UPDATE");
             operationData.put("storeName",   storeName);
             operationData.put("productName", productName);
-            operationData.put("quantity",    quantity);
+            operationData.put("availableAmount", quantity);
 
             protocol.Request request = new protocol.Request("PRODUCT_OPERATION", operationData);
             out.reset();
@@ -527,15 +533,27 @@ public class ManagerConsole {
             @SuppressWarnings("unchecked")
             Map<String, Object> analysis = (Map<String, Object>) response.getData();
             @SuppressWarnings("unchecked")
-            List<Map<String, Object>> details = (List<Map<String, Object>>) analysis.get("salesByProduct");
+            // Expect "salesByCategory" list (NEW)
+            List<Map<String, Object>> details = (List<Map<String, Object>>) analysis.get("salesByCategory");
 
-            System.out.println("\nProduct Sales:");
+            if (details == null || details.isEmpty()) {
+                System.out.println("\nNo sales data found by category.");
+                return;
+            }
+
+            System.out.println("\nSales by Product Category:"); // Updated title
             for (Map<String, Object> m : details) {
-                System.out.printf("  %s – total: %.2f, qty: %d%n",
-                                  m.get("productName"),
+                // Use keys defined in server's response
+                System.out.printf("  Category: %s – Total Sales: %.2f, Quantity Sold: %d%n",
+                                  m.get("productCategory"),
                                   m.get("totalSales"),
                                   m.get("quantitySold"));
             }
+
+            // Optionally display overall totals if needed (already in analysis map)
+            System.out.printf("\nOverall Total Sales: %.2f%n", (Double)analysis.get("totalSales"));
+            System.out.printf("Overall Items Sold: %d%n", (Integer)analysis.get("totalItemsSold"));
+
         } catch (Exception e) {
             System.out.println("Error viewing sales: " + e.getMessage());
         }

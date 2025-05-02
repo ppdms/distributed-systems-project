@@ -7,9 +7,13 @@ import java.net.Socket;
 import java.util.*;
 import mapreduce.Mapper;
 import mapreduce.Reducer;
-import mapreduce.MapReduceFramework;
 import mapreduce.StoreFilterMapper;
 import mapreduce.StoreFilterReducer;
+import protocol.Request;
+import protocol.Response;
+import org.json.JSONObject;
+import org.json.JSONArray;
+import org.json.JSONException;
 
 /**
  * MasterServer is the main server that listens for incoming client connections.
@@ -145,288 +149,143 @@ public class MasterServer {
      * Process client request by delegating to the worker handler
      */
     public Object processRequest(Object request) {
+        // Check if it's a filter request and handle it via MapReduce
+        if (request instanceof Request) {
+            Request req = (Request) request;
+            if ("FILTER_STORES".equals(req.getRequestType()) && req.getData() instanceof Map) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> criteria = (Map<String, Object>) req.getData();
+                // Execute distributed filtering
+                List<Map<String, Object>> results = filterStoresByDistributedMapReduce(criteria);
+                // Wrap results in a Response object
+                return new Response("OK", "Filtered stores retrieved", results);
+            }
+            // Handle manager aggregation queries here if needed (broadcast)
+            if ("AGGREGATE_SALES_PRODUCT".equals(req.getRequestType())) {
+                 // Delegate to WorkerHandler for broadcasting and aggregation
+                 return workerHandler.handleAggregateQuery(req);
+            }
+            if ("AGGREGATE_SALES_STORE".equals(req.getRequestType())) {
+                 // Delegate to WorkerHandler for broadcasting and aggregation
+                 return workerHandler.handleAggregateQuery(req);
+            }
+        }
+        // Default: delegate other requests directly to a single worker via WorkerHandler
         return workerHandler.processRequest(request);
     }
 
     /**
-     * Executes a MapReduce job across worker nodes
+     * Executes a MapReduce job across worker nodes.
+     * This version seems intended for general MR jobs where input is pre-partitioned.
+     * It might not be directly used for the filtering use case which starts with criteria.
      */
-    public Map<String, List<String>> executeMapReduceJob(
-            Map<String, List<String>> inputData,
-            Mapper mapper,
-            Reducer reducer) {
-            
-        try {
-            // Create the MapReduce framework with worker count
-            int workerCount = workerHandler.getWorkerCount();
-            MapReduceFramework framework = new MapReduceFramework(workerCount);
-
-            // Execute the job
-            return framework.execute(inputData, mapper, reducer);
-        } catch (Exception e) {
-            e.printStackTrace();
-            return new HashMap<>();
-        }
-    }
+    // public Map<String, List<String>> executeMapReduceJob(
+    //         Map<String, List<String>> inputData,
+    //         Mapper mapper,
+    //         Reducer reducer) {
+    //     // ... (original implementation using MapReduceFramework locally might be deprecated/unused)
+    // }
 
     /**
-     * Filter stores based on criteria using MapReduce
+     * Filter stores based on criteria using DISTRIBUTED MapReduce via WorkerHandler.
      */
-    public List<Map<String, Object>> filterStoresByMapReduce(Map<String, Object> criteria) {
+    public List<Map<String, Object>> filterStoresByDistributedMapReduce(Map<String, Object> criteria) {
+        System.out.println("Master initiating distributed store filtering with criteria: " + criteria);
         try {
-            // Create input data for MapReduce job
-            Map<String, List<String>> inputData = new HashMap<>();
+            Mapper mapper = new StoreFilterMapper(criteria); 
+            Reducer reducer = new StoreFilterReducer();
 
-            // Fetch all stores from the worker handler
-            protocol.Request getAllStoresRequest = new protocol.Request("QUERY_OPERATION", "GET_ALL_STORES");
-            protocol.Response response = (protocol.Response) workerHandler.processRequest(getAllStoresRequest);
+            Map<String, List<String>> mapReduceResult = workerHandler.executeDistributedMapReduceJob(mapper, reducer);
 
-            if (response.getStatus().equals("OK")) {
-                List<Map<String, Object>> storesList = (List<Map<String, Object>>) response.getData();
-
-                for (int i = 0; i < storesList.size(); i++) {
-                    String storeStr = serializeMap(storesList.get(i));
-                    inputData.put("store-" + i, Collections.singletonList(storeStr));
-                }
-
-                // Create mapper and reducer instances
-                Mapper mapper = new StoreFilterMapper(criteria);
-                Reducer reducer = new StoreFilterReducer();
-
-                // Execute the MapReduce job
-                Map<String, List<String>> result = executeMapReduceJob(inputData, mapper, reducer);
-
-                // Extract filtered stores from the result
-                List<Map<String, Object>> matchingStores = new ArrayList<>();
-                if (result.containsKey("filtered_stores")) {
-                    for (String storeStr : result.get("filtered_stores")) {
-                        Map<String, Object> store = deserializeMap(storeStr);
-                        matchingStores.add(store);
+            List<Map<String, Object>> matchingStores = new ArrayList<>();
+            if (mapReduceResult.containsKey("filtered_stores")) { 
+                for (String storeStr : mapReduceResult.get("filtered_stores")) {
+                    try {
+                       // Use robust JSON deserialization
+                       Map<String, Object> store = deserializeMap(storeStr);
+                       matchingStores.add(store);
+                    } catch (Exception e) {
+                         System.err.println("Error deserializing store from MapReduce result: " + storeStr + " - " + e.getMessage());
                     }
                 }
-
-                return matchingStores;
             }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+             System.out.println("Master received " + matchingStores.size() + " filtered stores from distributed MR.");
+            return matchingStores;
 
-        return new ArrayList<>();
+        } catch (Exception e) {
+            System.err.println("Error executing distributed MapReduce job for store filtering: " + e.getMessage());
+            e.printStackTrace();
+            return new ArrayList<>();
+        }
     }
 
     /**
-     * Serializes a Map to a String using JSON format.
-     * Used for passing data to the MapReduce framework.
-     * 
-     * @return The JSON string representation of the map
+     * Serializes a Map to a JSON String using org.json library.
      */
     private String serializeMap(Map<String, Object> map) {
-        try {
-            StringBuilder json = new StringBuilder("{");
-            boolean first = true;
-
-            for (Map.Entry<String, Object> entry : map.entrySet()) {
-                if (!first) {
-                    json.append(",");
-                }
-                first = false;
-
-                json.append("\"").append(entry.getKey()).append("\":");
-                Object value = entry.getValue();
-
-                if (value == null) {
-                    json.append("null");
-                } else if (value instanceof String) {
-                    json.append("\"").append(((String) value).replace("\"", "\\\"")).append("\"");
-                } else if (value instanceof Number) {
-                    json.append(value);
-                } else if (value instanceof Boolean) {
-                    json.append(value);
-                } else if (value instanceof Collection) {
-                    json.append(serializeCollection((Collection<?>) value));
-                } else if (value instanceof Map) {
-                    json.append(serializeMap((Map<String, Object>) value));
-                } else {
-                    // For other types, use toString() as fallback
-                    json.append("\"").append(value.toString().replace("\"", "\\\"")).append("\"");
-                }
-            }
-            json.append("}");
-            return json.toString();
-        } catch (Exception e) {
-            System.err.println("Error serializing map: " + e.getMessage());
-            return "{}";
-        }
+        return new JSONObject(map).toString();
     }
 
     /**
-     * Helper method to serialize collections to JSON arrays
+     * Serializes a Collection to a JSON Array String using org.json library.
+     * Note: This specific method might not be directly needed if JSONObject handles lists correctly.
      */
     private String serializeCollection(Collection<?> collection) {
-        StringBuilder json = new StringBuilder("[");
-        boolean first = true;
-
-        for (Object item : collection) {
-            if (!first) {
-                json.append(",");
-            }
-            first = false;
-
-            if (item == null) {
-                json.append("null");
-            } else if (item instanceof String) {
-                json.append("\"").append(((String) item).replace("\"", "\\\"")).append("\"");
-            } else if (item instanceof Number) {
-                json.append(item);
-            } else if (item instanceof Boolean) {
-                json.append(item);
-            } else if (item instanceof Collection) {
-                json.append(serializeCollection((Collection<?>) item));
-            } else if (item instanceof Map) {
-                json.append(serializeMap((Map<String, Object>) item));
-            } else {
-                json.append("\"").append(item.toString().replace("\"", "\\\"")).append("\"");
-            }
-        }
-
-        json.append("]");
-        return json.toString();
+        return new JSONArray(collection).toString();
     }
 
     /**
-     * Deserializes a JSON string back to a Map.
-     * Used for processing results from the MapReduce framework.
-     * 
-     * @return The deserialized map
+     * Deserializes a Map from a JSON String using org.json library.
      */
-    private Map<String, Object> deserializeMap(String jsonStr) {
-        if (jsonStr == null || jsonStr.isEmpty() || !jsonStr.startsWith("{") || !jsonStr.endsWith("}")) {
-            return new HashMap<>();
+    private Map<String, Object> deserializeMap(String jsonStr) throws JSONException {
+        Map<String, Object> map = new HashMap<>();
+        if (jsonStr == null || jsonStr.isEmpty()) {
+            return map;
         }
-
-        try {
-            // This is a simple implementation - a production system would use a proper JSON parser
-            Map<String, Object> result = new HashMap<>();
-
-            // Strip the outer braces
-            String content = jsonStr.substring(1, jsonStr.length() - 1).trim();
-            if (content.isEmpty()) {
-                return result;
+        JSONObject jsonObject = new JSONObject(jsonStr);
+        for (String key : jsonObject.keySet()) {
+            // Convert JSONArray back to List, JSONObject back to Map if needed recursively
+            Object value = jsonObject.get(key);
+            if (value instanceof JSONArray) {
+                value = toList((JSONArray) value);
+            } else if (value instanceof JSONObject) {
+                value = toMap((JSONObject) value);
             }
-
-            // Split by commas not inside quotes or brackets
-            List<String> entries = splitJsonEntries(content);
-
-            for (String entry : entries) {
-                // Find the first colon outside quotes
-                int colonPos = findFirstUnquotedChar(entry, ':');
-                if (colonPos < 0) continue;
-
-                // Get key (removing quotes)
-                String key = entry.substring(0, colonPos).trim();
-                if (key.startsWith("\"") && key.endsWith("\"")) {
-                    key = key.substring(1, key.length() - 1);
-                }
-
-                // Get value
-                String valueStr = entry.substring(colonPos + 1).trim();
-                Object value;
-
-                if (valueStr.equals("null")) {
-                    value = null;
-                } else if (valueStr.startsWith("\"") && valueStr.endsWith("\"")) {
-                    // String value
-                    value = valueStr.substring(1, valueStr.length() - 1);
-                } else if (valueStr.equals("true") || valueStr.equals("false")) {
-                    // Boolean value
-                    value = Boolean.parseBoolean(valueStr);
-                } else if (valueStr.startsWith("[") && valueStr.endsWith("]")) {
-                    // Array value - simplified handling
-                    value = new ArrayList<>();
-                } else if (valueStr.startsWith("{") && valueStr.endsWith("}")) {
-                    // Object value
-                    value = deserializeMap(valueStr);
-                } else {
-                    // Try to parse as number
-                    try {
-                        if (valueStr.contains(".")) {
-                            value = Double.parseDouble(valueStr);
-                        } else {
-                            value = Long.parseLong(valueStr);
-                        }
-                    } catch (NumberFormatException e) {
-                        // Fallback to string if not a valid number
-                        value = valueStr;
-                    }
-                }
-
-                result.put(key, value);
-            }
-
-            return result;
-        } catch (Exception e) {
-            System.err.println("Error deserializing JSON: " + e.getMessage());
-            return new HashMap<>();
+            map.put(key, value);
         }
+        return map;
     }
 
-    /**
-     * Helper method to split JSON string into entries, respecting nested structures
-     */
-    private List<String> splitJsonEntries(String jsonContent) {
-        List<String> entries = new ArrayList<>();
-        int start = 0;
-        int depth = 0;
-        boolean inQuotes = false;
-        char prevChar = 0;
-
-        for (int i = 0; i < jsonContent.length(); i++) {
-            char c = jsonContent.charAt(i);
-
-            if (c == '"' && prevChar != '\\') {
-                inQuotes = !inQuotes;
-            } else if (!inQuotes) {
-                if (c == '{' || c == '[') {
-                    depth++;
-                } else if (c == '}' || c == ']') {
-                    depth--;
-                } else if (c == ',' && depth == 0) {
-                    entries.add(jsonContent.substring(start, i).trim());
-                    start = i + 1;
-                }
+    // Helper method to convert JSONObject to Map (for nested structures)
+    private Map<String, Object> toMap(JSONObject jsonObject) throws JSONException {
+        Map<String, Object> map = new HashMap<>();
+        Iterator<String> keys = jsonObject.keys();
+        while(keys.hasNext()) {
+            String key = keys.next();
+            Object value = jsonObject.get(key);
+            if (value instanceof JSONArray) {
+                value = toList((JSONArray) value);
+            } else if (value instanceof JSONObject) {
+                value = toMap((JSONObject) value);
             }
-
-            prevChar = c;
+            map.put(key, value);
         }
-
-        // Add the last entry
-        if (start < jsonContent.length()) {
-            entries.add(jsonContent.substring(start).trim());
-        }
-
-        return entries;
+        return map;
     }
 
-    /**
-     * Helper method to find the first occurrence of a character not inside quotes
-     */
-    private int findFirstUnquotedChar(String text, char target) {
-        boolean inQuotes = false;
-        char prevChar = 0;
-
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-
-            if (c == '"' && prevChar != '\\') {
-                inQuotes = !inQuotes;
-            } else if (!inQuotes && c == target) {
-                return i;
+    // Helper method to convert JSONArray to List (for nested structures)
+    private List<Object> toList(JSONArray array) throws JSONException {
+        List<Object> list = new ArrayList<>();
+        for(int i = 0; i < array.length(); i++) {
+            Object value = array.get(i);
+            if (value instanceof JSONArray) {
+                value = toList((JSONArray) value);
+            } else if (value instanceof JSONObject) {
+                value = toMap((JSONObject) value);
             }
-
-            prevChar = c;
+            list.add(value);
         }
-
-        return -1;
+        return list;
     }
 
     public static void main(String[] args) {
@@ -439,3 +298,4 @@ public class MasterServer {
         }
     }
 }
+

@@ -102,7 +102,8 @@ public class DataLoader {
             }
         }
         double totalRevenue = storeJson.optDouble("totalRevenue", 0.0);
+        String priceCategory = storeJson.optString("priceCategory", null);
 
-        return new Store(storeName, latitude, longitude, foodCategory, stars, noOfVotes, storeLogo, products, totalRevenue, null);
+        return new Store(storeName, latitude, longitude, foodCategory, stars, noOfVotes, storeLogo, products, totalRevenue, priceCategory);
     }
 }

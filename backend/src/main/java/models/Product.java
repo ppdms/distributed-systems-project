@@ -9,12 +9,14 @@ public class Product implements Serializable {
     private String productType;
     private int availableAmount;
     private double price;
+    private boolean isActive;
 
     public Product(String productName, String productType, int availableAmount, double price) {
         this.productName = productName;
         this.productType = productType;
         this.availableAmount = availableAmount;
         this.price = price;
+        this.isActive = true;
     }
 
     public String getProductName() {
@@ -47,5 +49,13 @@ public class Product implements Serializable {
 
     public void setPrice(double price) {
         this.price = price;
+    }
+
+    public boolean isActive() {
+        return isActive;
+    }
+
+    public void setActive(boolean active) {
+        isActive = active;
     }
 }

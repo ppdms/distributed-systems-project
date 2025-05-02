@@ -72,6 +72,7 @@ public class Store implements Serializable {
 
     public void setStoreName(String storeName) {
         this.storeName = storeName;
+        this.totalRevenue = totalRevenue;
     }
 
     public void setLatitude(double latitude) {

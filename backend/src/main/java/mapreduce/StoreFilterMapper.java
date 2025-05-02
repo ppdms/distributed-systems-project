@@ -49,6 +49,11 @@ public class StoreFilterMapper implements Mapper {
                         return false;
                     }
                     break;
+                case "priceCategory":
+                    if (store.getPriceCategory() == null || !store.getPriceCategory().equals(entry.getValue())) {
+                        return false;
+                    }
+                    break;
                 case "minRating":
                     if (store.getStars() < (Integer)entry.getValue()) {
                         return false;
@@ -102,6 +107,7 @@ public class StoreFilterMapper implements Mapper {
             int noOfVotes = storeJson.getInt("noOfVotes");
             String storeLogo = storeJson.getString("storeLogo");
             double totalRevenue = storeJson.optDouble("totalRevenue", 0.0);
+            String priceCategory = storeJson.optString("priceCategory", null);
 
             // Extract and create product list if it exists
             List<Product> products = new ArrayList<>();
@@ -119,8 +125,8 @@ public class StoreFilterMapper implements Mapper {
                 }
             }
 
-            // Create and return the Store object
-            return new Store(storeName, latitude, longitude, foodCategory, stars, noOfVotes, storeLogo, products, totalRevenue, null);
+            // Create and return the Store object using the updated constructor
+            return new Store(storeName, latitude, longitude, foodCategory, stars, noOfVotes, storeLogo, products, totalRevenue, priceCategory);
         } catch (Exception e) {
             System.err.println("Error deserializing store: " + e.getMessage());
             return null;
@@ -143,6 +149,7 @@ public class StoreFilterMapper implements Mapper {
             storeJson.put("noOfVotes", store.getNoOfVotes());
             storeJson.put("storeLogo", store.getStoreLogo());
             storeJson.put("totalRevenue", store.getTotalRevenue());
+            storeJson.put("priceCategory", store.getPriceCategory());
 
             // Add products if they exist
             JSONArray productsArray = new JSONArray();

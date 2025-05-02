@@ -177,8 +177,16 @@ public class WorkerHandler {
                     @SuppressWarnings("unchecked")
                     Map<String,Object> m = (Map<String,Object>) data;
                     String key = m.containsKey("storeName") ? (String)m.get("storeName")
-                              : m.containsKey("storeId")   ? (String)m.get("storeId")
-                              : type;
+                               : m.containsKey("storeId")   ? (String)m.get("storeId")
+                               : type;
+                    return Math.abs(key.hashCode() % size);
+                }
+                case "PRODUCT_OPERATION": {
+                    @SuppressWarnings("unchecked")
+                    Map<String,Object> m = (Map<String,Object>) data;
+                    String key = m.containsKey("productId") ? (String)m.get("productId")
+                               : m.containsKey("storeId")   ? (String)m.get("storeId")
+                               : type;
                     return Math.abs(key.hashCode() % size);
                 }
                 case "QUERY_OPERATION": {
@@ -186,8 +194,8 @@ public class WorkerHandler {
                         @SuppressWarnings("unchecked")
                         Map<String,Object> m = (Map<String,Object>) data;
                         String key = m.containsKey("storeName") ? (String)m.get("storeName")
-                                  : m.containsKey("storeId")   ? (String)m.get("storeId")
-                                  : type;
+                                   : m.containsKey("storeId")   ? (String)m.get("storeId")
+                                   : type;
                         return Math.abs(key.hashCode() % size);
                     } else if (data instanceof String) {
                         String query = (String) data;
@@ -195,7 +203,7 @@ public class WorkerHandler {
                         if (query.startsWith("GET_STORE_")) {
                             key = query.substring("GET_STORE_".length());
                         } else {
-                            key = query; // e.g. GET_ALL_STORES
+                            key = query;  // e.g. GET_ALL_STORES
                         }
                         return Math.abs(key.hashCode() % size);
                     }

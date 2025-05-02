@@ -26,11 +26,6 @@ The project is organized into several modules:
 - Place orders for selected products.
 - Rate stores based on customer experience.
 
-## Technologies Used
-- **Backend**: TCP Sockets, MapReduce framework.
-- **Frontend**: Android.
-- **Build Tools**: Maven for backend and Gradle for Android client.
-
 ## Getting Started
 1. **Clone the repository**:
    ```
@@ -82,6 +77,3 @@ The project is organized into several modules:
    ps aux | grep WorkerServer
    kill -9 [PID]
    ```
-
-## Contributing
-Contributions are welcome! Please submit a pull request or open an issue for any enhancements or bug fixes.

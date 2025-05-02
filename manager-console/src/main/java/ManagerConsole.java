@@ -361,19 +361,23 @@ public class ManagerConsole {
      */
     private static void removeStore(Scanner scanner) {
         try {
+            // Prompt user for store name to remove
             System.out.println("Enter the name of the store to remove: ");
             String storeName = scanner.nextLine().trim();
 
+            // Create request to remove store
             Map<String, Object> operationData = new HashMap<>();
             operationData.put("operation", "DELETE");
             operationData.put("storeName", storeName);
 
             protocol.Request request = new protocol.Request("STORE_OPERATION", operationData);
 
+            // Send request to master server
             out.reset();
             out.writeObject(request);
             out.flush();
 
+            // Receive response from master server
             Object raw = in.readObject();
             if (!(raw instanceof protocol.Response)) {
                 System.out.println("No valid response from server.");
@@ -392,6 +396,7 @@ public class ManagerConsole {
      */
     private static void addProduct(Scanner scanner) {
         try {
+            // Prompt user for store name and product details
             System.out.println("Enter store name for product addition:");
             String storeName = scanner.nextLine().trim();
             System.out.println("Enter product name:");
@@ -406,15 +411,20 @@ public class ManagerConsole {
             // Create a complete Product object
             models.Product product = new models.Product(productName, productType, quantity, price);
 
+            // Create request to add product
             Map<String, Object> operationData = new HashMap<>();
             operationData.put("operation",   "ADD_PRODUCT");
             operationData.put("storeName",   storeName);
             operationData.put("product",     product);
 
             protocol.Request request = new protocol.Request("PRODUCT_OPERATION", operationData);
+            
+            // Send request to master server
             out.reset();
             out.writeObject(request);
+            out.flush();
 
+            // Receive response from master server
             protocol.Response response = (protocol.Response) in.readObject();
             System.out.println("Response: " + response.getStatus() + " - " + response.getMessage());
         } catch (Exception e) {
@@ -428,20 +438,26 @@ public class ManagerConsole {
      */
     private static void removeProduct(Scanner scanner) {
         try {
+            // Prompt user for store name and product name
             System.out.println("Enter store name for product removal:");
             String storeName = scanner.nextLine().trim();
             System.out.println("Enter product name to remove:");
             String productName = scanner.nextLine().trim();
 
+            // Create request to remove product
             Map<String, Object> operationData = new HashMap<>();
             operationData.put("operation", "DELETE_PRODUCT");
             operationData.put("storeName",   storeName);
             operationData.put("productName", productName);
 
             protocol.Request request = new protocol.Request("PRODUCT_OPERATION", operationData);
+
+            // Send request to master server
             out.reset();
             out.writeObject(request);
+            out.flush();
 
+            // Receive response from master server
             protocol.Response response = (protocol.Response) in.readObject();
             System.out.println("Response: " + response.getStatus() + " - " + response.getMessage());
         } catch (Exception e) {
@@ -455,6 +471,7 @@ public class ManagerConsole {
      */
     private static void updateProductStock(Scanner scanner) {
         try {
+            // Prompt user for store name, product name, and new stock quantity
             System.out.println("Enter store name:");
             String storeName = scanner.nextLine().trim();
             System.out.println("Enter product name:");
@@ -462,6 +479,7 @@ public class ManagerConsole {
             System.out.println("Enter new stock quantity:");
             int quantity = Integer.parseInt(scanner.nextLine().trim());
 
+            // Create request to update product stock
             Map<String,Object> operationData = new HashMap<>();
             operationData.put("operation",   "UPDATE_STOCK");
             operationData.put("storeName",   storeName);
@@ -469,10 +487,13 @@ public class ManagerConsole {
             operationData.put("quantity",    quantity);
 
             protocol.Request request = new protocol.Request("PRODUCT_OPERATION", operationData);
+
+            // Send request to master server
             out.reset();
             out.writeObject(request);
             out.flush();
 
+            // Receive response from master server
             protocol.Response response = (protocol.Response) in.readObject();
             System.out.println("Response: " + response.getStatus() + " - " + response.getMessage());
         } catch (Exception e) {
@@ -486,18 +507,20 @@ public class ManagerConsole {
      */
     private static void viewSales(Scanner scanner) {
         try {
-            // Directly invoke the worker's PRODUCT_SALES_ANALYSIS endpoint
+            // Create request to get sales analysis
             protocol.Request request = new protocol.Request("PRODUCT_SALES_ANALYSIS", null);
             out.reset();
             out.writeObject(request);
             out.flush();
 
+            // Receive response from master server
             protocol.Response response = (protocol.Response) in.readObject();
             if (!"OK".equals(response.getStatus())) {
                 System.out.println("Failed to retrieve sales: " + response.getMessage());
                 return;
             }
 
+            // Extract sales analysis data
             @SuppressWarnings("unchecked")
             Map<String, Object> analysis = (Map<String, Object>) response.getData();
             @SuppressWarnings("unchecked")

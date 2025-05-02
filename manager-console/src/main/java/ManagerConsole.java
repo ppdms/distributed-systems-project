@@ -51,7 +51,7 @@ public class ManagerConsole {
         while (true) {
             try {
                 socket = new Socket(MASTER_ADDRESS, MASTER_PORT);
-                // turn on TCP keep‐alive and disable Nagle so small writes don’t stall
+                // turn on TCP keep‐alive and disable Nagle so small writes don't stall
                 socket.setKeepAlive(true);
                 socket.setTcpNoDelay(true);
 
@@ -146,7 +146,7 @@ public class ManagerConsole {
             System.out.println("");
 
             // Create store object
-            models.Store store = new models.Store(storeName, latitude, longitude, foodCategory, 0, 0, storeLogo, new ArrayList<>(), 0.0);
+            models.Store store = new models.Store(storeName, latitude, longitude, foodCategory, 0.0, 0, storeLogo, new ArrayList<models.Product>(), 0.0, null);
 
             // Create request to add store
             Map<String, Object> operationData = new HashMap<>();
@@ -203,8 +203,33 @@ public class ManagerConsole {
                 return;
             }
 
+            // Calculate average product price
+            double totalProductPrice = 0;
+            int productCount = 0;
+            if (store.getProducts() != null && !store.getProducts().isEmpty()) {
+                for (models.Product p : store.getProducts()) {
+                    totalProductPrice += p.getPrice();
+                }
+                productCount = store.getProducts().size();
+            }
+            double averagePrice = (productCount > 0) ? totalProductPrice / productCount : 0;
+
+            // Determine price category
+            String priceCategory;
+            if (averagePrice <= 5) {
+                priceCategory = "$";
+            } else if (averagePrice <= 15) {
+                priceCategory = "$$";
+            } else {
+                priceCategory = "$$$";
+            }
+
+            // Set the calculated price category on the store object
+            store.setPriceCategory(priceCategory);
+
             System.out.println("Store loaded: " + store.getStoreName()
-                               + " (" + store.getProducts().size() + " products)");
+                               + " (" + store.getProducts().size() + " products)"
+                               + " - Price Category: " + store.getPriceCategory());
 
             // send to master
             Map<String, Object> operationData = new HashMap<>();
@@ -330,8 +355,9 @@ public class ManagerConsole {
                 ((Number) storeData.get("stars")).doubleValue(), 
                 ((Number) storeData.get("noOfVotes")).intValue(), 
                 storeLogo,
-                new ArrayList<>(),  // Products will be maintained by the server
-                0.0  // Revenue will be maintained by the server
+                new ArrayList<models.Product>(),  // Products will be maintained by the server, ensure type
+                0.0,  // Revenue will be maintained by the server
+                null // Added null for priceCategory
             );
 
             // Create request to update store

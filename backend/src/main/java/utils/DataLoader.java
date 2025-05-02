@@ -1,15 +1,15 @@
 package utils;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-import models.Product;
-import models.Store;
-
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Paths;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import models.Product;
+import models.Store;
 
 /**
  * DataLoader is a utility class for loading sample data from JSON files
@@ -103,6 +103,6 @@ public class DataLoader {
         }
         double totalRevenue = storeJson.optDouble("totalRevenue", 0.0);
 
-        return new Store(storeName, latitude, longitude, foodCategory, stars, noOfVotes, storeLogo, products, totalRevenue);
+        return new Store(storeName, latitude, longitude, foodCategory, stars, noOfVotes, storeLogo, products, totalRevenue, null);
     }
 }

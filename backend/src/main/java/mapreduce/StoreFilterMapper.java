@@ -120,7 +120,7 @@ public class StoreFilterMapper implements Mapper {
             }
 
             // Create and return the Store object
-            return new Store(storeName, latitude, longitude, foodCategory, stars, noOfVotes, storeLogo, products, totalRevenue);
+            return new Store(storeName, latitude, longitude, foodCategory, stars, noOfVotes, storeLogo, products, totalRevenue, null);
         } catch (Exception e) {
             System.err.println("Error deserializing store: " + e.getMessage());
             return null;

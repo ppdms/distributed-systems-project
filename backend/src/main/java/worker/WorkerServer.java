@@ -346,6 +346,18 @@ public class WorkerServer {
                             return new protocol.Response("ERROR", "Store already exists: " + store.getStoreName(), null);
                         }
                         boolean addSuccess = addStoreToMemory(store);
+                        if (addSuccess) {
+                            // Also add products from the store object
+                            List<models.Product> productsToAdd = store.getProducts();
+                            if (productsToAdd != null && !productsToAdd.isEmpty()) {
+                                synchronized (productLock) { // Ensure thread-safety for product ops
+                                    for (models.Product p : productsToAdd) {
+                                        // Use the existing helper to add each product
+                                        addProductToMemory(store.getStoreName(), p);
+                                    }
+                                }
+                            }
+                        }
                         return addSuccess
                                 ? new protocol.Response("OK", "Store added successfully", store.getStoreName())
                                 : new protocol.Response("ERROR", "Failed to add store", null);

@@ -1,12 +1,14 @@
 package mapreduce;
 
-import models.Store;
-import models.Product;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.ArrayList;
-import org.json.JSONObject;
+
 import org.json.JSONArray;
+import org.json.JSONObject;
+
+import models.Product;
+import models.Store;
 
 /*
  * StoreFilterMapper is a mapper class that filters stores based on certain criteria.

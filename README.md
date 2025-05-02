@@ -32,6 +32,8 @@ The project is organized into several modules:
    git clone https://github.com/Thanos-png/food-delivery-system.git
    ```
 2. **Build the Project**:
+   You can use the ```build.sh``` by running ```./build.sh```, which will build and run the project using tmux, or if you prefere to do it manually you can do the following
+
    Build the common module first (since backend depends on it):
    ```
    cd common

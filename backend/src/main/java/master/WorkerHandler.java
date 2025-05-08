@@ -139,10 +139,10 @@ public class WorkerHandler {
      * Attempts to reconnect to a worker that has been disconnected.
      */
     private void reconnectToWorker(int workerId) throws IOException {
-        String host = config.getProperty("worker.host", "localhost");
+        // String host = config.getProperty("worker.host", "localhost");
+        String host = config.getProperty("worker." + workerId + ".host", config.getProperty("worker.host", "localhost"));
         int basePort = Integer.parseInt(config.getProperty("worker.base.port", "8090"));
-        int port = Integer.parseInt(
-            config.getProperty("worker." + workerId + ".port", String.valueOf(basePort + workerId)));
+        int port = Integer.parseInt(config.getProperty("worker." + workerId + ".port", String.valueOf(basePort + workerId)));
         Socket socket = new Socket(host, port);
         WorkerConnection conn = new WorkerConnection(workerId, socket);
         synchronized (workerMapLock) {

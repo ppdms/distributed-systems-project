@@ -30,13 +30,13 @@ public class ClientHandler implements Runnable {
             ObjectOutputStream output = new ObjectOutputStream(clientSocket.getOutputStream());
             ObjectInputStream input  = new ObjectInputStream(clientSocket.getInputStream())
         ) {
-            // keep reading until client closes
+            // Keep reading until client closes
             while (true) {
                 Object request;
                 try {
                     request = input.readObject();
                 } catch (java.io.EOFException e) {
-                    // client closed cleanly
+                    // Client closed cleanly
                     System.out.println("Client closed connection");
                     break;
                 }
@@ -44,7 +44,7 @@ public class ClientHandler implements Runnable {
                     break;
                 }
 
-                // delegate to master and send response
+                // Process the request and get the response
                 Object response = master.processRequest(request);
                 output.writeObject(response);
                 output.flush();

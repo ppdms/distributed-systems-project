@@ -10,6 +10,7 @@ import org.json.JSONObject;
 
 import models.Product;
 import models.Store;
+import enums.PriceCategory;
 
 /**
  * DataLoader is a utility class for loading sample data from JSON files
@@ -102,7 +103,15 @@ public class DataLoader {
             }
         }
         double totalRevenue = storeJson.optDouble("totalRevenue", 0.0);
-        String priceCategory = storeJson.optString("priceCategory", null);
+        String priceCategoryStr = storeJson.optString("priceCategory", null);
+        PriceCategory priceCategory = null;
+        if (priceCategoryStr != null) {
+            try {
+                priceCategory = PriceCategory.valueOf(priceCategoryStr);
+            } catch (IllegalArgumentException e) {
+                System.err.println("Invalid price category: " + priceCategoryStr);
+            }
+        }
 
         return new Store(storeName, latitude, longitude, foodCategory, stars, noOfVotes, storeLogo, products, totalRevenue, priceCategory);
     }

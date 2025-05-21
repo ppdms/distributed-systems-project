@@ -16,6 +16,7 @@ import java.util.Properties;
 import mapreduce.MapContext;
 import mapreduce.Mapper;
 import models.Store;
+import enums.PriceCategory;
 
 /**
  * WorkerServer represents a worker node in the distributed system.
@@ -344,50 +345,50 @@ public class WorkerServer {
             synchronized(storeLock) { // Outer lock for store existence check/add/remove
                 switch(operation.toUpperCase()) {
                     case "ADD":
-                         if (storeMemory.containsKey(storeName)) {
-                             return new protocol.Response("ERROR", "Store already exists", null);
-                         }
-                         // Extract the Store object sent by the ManagerConsole
-                         if (!storeData.containsKey("store") || !(storeData.get("store") instanceof models.Store)) {
-                             return new protocol.Response("ERROR", "Missing or invalid store object in request", null);
-                         }
-                         models.Store storeToAdd = (models.Store) storeData.get("store");
+                        if (storeMemory.containsKey(storeName)) {
+                            return new protocol.Response("ERROR", "Store already exists", null);
+                        }
+                        // Extract the Store object sent by the ManagerConsole
+                        if (!storeData.containsKey("store") || !(storeData.get("store") instanceof models.Store)) {
+                            return new protocol.Response("ERROR", "Missing or invalid store object in request", null);
+                        }
+                        models.Store storeToAdd = (models.Store) storeData.get("store");
 
-                         // Ensure products list is initialized if null (though DataLoader should handle this)
-                         if (storeToAdd.getProducts() == null) {
-                             storeToAdd.setProducts(new ArrayList<>());
-                         }
-                         List<models.Product> productsList = new ArrayList<>(storeToAdd.getProducts());
+                        // Ensure products list is initialized if null (though DataLoader should handle this)
+                        if (storeToAdd.getProducts() == null) {
+                            storeToAdd.setProducts(new ArrayList<>());
+                        }
+                        List<models.Product> productsList = new ArrayList<>(storeToAdd.getProducts());
 
-                         // Re-calculate price category based on products in the received object,
-                         // as the one calculated by the client might not be trusted or up-to-date.
-                         // Or, trust the client's calculation if available and needed.
-                         // For now, let's use the store object's data directly.
-                         // Note: The Store object sent by ManagerConsole doesn't include priceCategory yet.
-                         // We might need to calculate it here or ensure ManagerConsole sends it.
-                         // Let's assume the Store object has all necessary fields populated by DataLoader.
+                        // Re-calculate price category based on products in the received object,
+                        // as the one calculated by the client might not be trusted or up-to-date.
+                        // Or, trust the client's calculation if available and needed.
+                        // For now, let's use the store object's data directly.
+                        // Note: The Store object sent by ManagerConsole doesn't include priceCategory yet.
+                        // We might need to calculate it here or ensure ManagerConsole sends it.
+                        // Let's assume the Store object has all necessary fields populated by DataLoader.
 
-                         models.Store newStore = new models.Store(
-                             storeToAdd.getStoreName(), // Use name from object
-                             storeToAdd.getLatitude(),
-                             storeToAdd.getLongitude(),
-                             storeToAdd.getFoodCategory(),
-                             storeToAdd.getStars(),
-                             storeToAdd.getNoOfVotes(),
-                             storeToAdd.getStoreLogo(),
-                             productsList, // Use the validated/copied product list
-                             0.0, // Initial totalRevenue set by worker
-                             storeToAdd.getPriceCategory() // Use price category from the incoming object
-                         );
+                        models.Store newStore = new models.Store(
+                            storeToAdd.getStoreName(),  // Use name from object
+                            storeToAdd.getLatitude(),
+                            storeToAdd.getLongitude(),
+                            storeToAdd.getFoodCategory(),
+                            storeToAdd.getStars(),
+                            storeToAdd.getNoOfVotes(),
+                            storeToAdd.getStoreLogo(),
+                            productsList,  // Use the validated/copied product list
+                            0.0,  // Initial totalRevenue set by worker
+                            storeToAdd.getPriceCategory()  // Use price category from the incoming object
+                        );
 
-                         // Add store to memory
-                         storeMemory.put(storeName, newStore);
-                         // Add products to productMemory separately under productLock
-                         synchronized(productLock) {
-                             // Ensure products passed in constructor are used
-                             productMemory.put(storeName, new ArrayList<>(newStore.getProducts()));
-                         }
-                         return new protocol.Response("OK", "Store added successfully", null);
+                        // Add store to memory
+                        storeMemory.put(storeName, newStore);
+                        // Add products to productMemory separately under productLock
+                        synchronized(productLock) {
+                            // Ensure products passed in constructor are used
+                            productMemory.put(storeName, new ArrayList<>(newStore.getProducts()));
+                        }
+                        return new protocol.Response("OK", "Store added successfully", null);
 
                     case "UPDATE":
                          if (!storeMemory.containsKey(storeName)) {
@@ -692,7 +693,7 @@ public class WorkerServer {
     /**
      * Calculates the price category for a given store based on the average price of its active products.
      */
-    private String calculatePriceCategory(String storeName) {
+    private PriceCategory calculatePriceCategory(String storeName) {
         synchronized (productLock) {
             List<models.Product> products = productMemory.getOrDefault(storeName, new ArrayList<>());
             double sum = 0;
@@ -706,16 +707,16 @@ public class WorkerServer {
             }
 
             if (count == 0) {
-                return "$"; // Default or handle as appropriate if no active products
+                return PriceCategory.$;  // Default or handle as appropriate if no active products
             }
 
             double averagePrice = sum / count;
             if (averagePrice <= 5.0) {
-                return "$";
+                return PriceCategory.$;
             } else if (averagePrice <= 15.0) {
-                return "$$";
+                return PriceCategory.$$;
             } else {
-                return "$$$";
+                return PriceCategory.$$$;
             }
         }
     }
@@ -807,7 +808,7 @@ public class WorkerServer {
             storeJson.put("noOfVotes", store.getNoOfVotes());
             storeJson.put("storeLogo", store.getStoreLogo());
             storeJson.put("totalRevenue", store.getTotalRevenue());
-            storeJson.put("priceCategory", store.getPriceCategory()); // Include price category
+            storeJson.put("priceCategory", store.getPriceCategory());  // Include price category
 
             org.json.JSONArray productsArray = new org.json.JSONArray();
             List<models.Product> products = store.getProducts();

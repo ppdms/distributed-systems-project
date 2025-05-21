@@ -9,30 +9,31 @@ import java.util.List;
 import java.util.Map;
 import java.util.Scanner;
 
+import enums.PriceCategory;
+
+
 /*
-Στην λειτουργία manager θα πρέπει να μπορούν:
-● Να προσθέτουν καταστήματα
-● Να προσθέτουν/αφαιρούν διαθέσιμα προϊόντα
-● Να προσθέτουν νέα προϊόντα ή να αφαιρούν παλιά
-● Να εμφανίζουν τις συνολικές πωλήσεις ανα προϊόν
-● Η διαχείριση μπορεί να γίνεται μέσω console application
+Manager should be able to:
+● Add stores
+● Add/remove available products
+● Add new products or remove old ones
+● Display total sales by product
+● Management can be done via console application
 
-Αρχικά, όταν ένας manager επιθυμεί να προσθέσει ένα κατάστημα στην πλατφόρμα, θα
-πρέπει να δώσει την περιγραφή του καταστήματος με μορφή αρχείου json, όπως
-επισυνάπτεται, όπως επίσης ένα λογότυπο. Μπορείτε να έχετε ένα φάκελο που να περιέχει
-το json και το λογότυπο. Το path του λογότυπου θα περιέχεται μέσα στο json. Το json επίσης
-θα περιέχει ένα αριθμό από review και τη βαθμολογία του καταστήματος (1-5). Τέλος θα
-περιέχει και έναν πίνακα από τα προϊόντα που παρέχει και τις τιμές τους
+Initially, when a manager wants to add a store to the platform, they must provide
+the store description in JSON file format, as attached, as well as a logo. You can have
+a folder containing the JSON and the logo. The path of the logo will be contained
+inside the JSON. The JSON will also contain a number of reviews and the store's rating
+(1-5). Finally, it will contain an array of the products it provides and their prices.
 
-Ο manager θα μπορεί να προσθέσει ή να αφαιρέσει προϊόντα σε υπάρχοντα καταστήματα.
-Σε περίπτωση αφαίρεσης προϊόντος, το προϊόν απλά δεν θα εμφανιζεται στον πελάτη αλλά
-τα προΪόντα θα εμφανίζονται κανονικά στα manager queries.
+The manager will be able to add or remove products from existing stores.
+In case of product removal, the product will simply not be displayed to the customer,
+but the products will still be displayed normally in the manager queries.
 
-Επιπλέον θα μπορεί να αυξάνει ή να μειώνει το απόθεμα από υπάρχοντα προϊόντα
-Τέλος στην λειτουργία manager, θα πρέπει να μπορούν να εμφανιστούν οι συνολικές
-πωλήσεις ανα τύπο καταστημάτων και συνολικές πωλήσεις ανα κατηγορία προϊόντος
+Additionally, they will be able to increase or decrease the stock of existing products.
+Finally, in the manager function, total sales by store type and total sales by product
+category should be displayed.
 */
-
 
 /*
  * ManagerConsole is a command-line interface for managing food delivery stores.
@@ -51,7 +52,7 @@ public class ManagerConsole {
         while (true) {
             try {
                 socket = new Socket(MASTER_ADDRESS, MASTER_PORT);
-                // turn on TCP keep‐alive and disable Nagle so small writes don't stall
+                // Turn on TCP keep‐alive and disable Nagle so small writes don't stall
                 socket.setKeepAlive(true);
                 socket.setTcpNoDelay(true);
 
@@ -215,18 +216,18 @@ public class ManagerConsole {
             double averagePrice = (productCount > 0) ? totalProductPrice / productCount : 0;
 
             // Determine price category
-            String priceCategory;
+            PriceCategory priceCategory;
             if (averagePrice <= 5) {
-                priceCategory = "$";
+                priceCategory = PriceCategory.$;
             } else if (averagePrice <= 15) {
-                priceCategory = "$$";
+                priceCategory = PriceCategory.$$;
             } else {
-                priceCategory = "$$$";
+                priceCategory = PriceCategory.$$$;
             }
 
             System.out.println("Store loaded: " + store.getStoreName()
                                + " (" + store.getProducts().size() + " products)"
-                               + " - Price Category: " + priceCategory);
+                               + " - Price Category: " + (priceCategory != null ? priceCategory.getCategory() : "Unknown"));
 
             // Set the calculated price category on the store object
             store.setPriceCategory(priceCategory);
@@ -347,7 +348,19 @@ public class ManagerConsole {
                               storeLogoInput;
 
             // Fetch priceCategory from existing data, default to null if not found
-            String priceCategory = (String) storeData.getOrDefault("priceCategory", null);
+            PriceCategory priceCategory = null;
+            Object priceCategoryObj = storeData.get("priceCategory");
+            if (priceCategoryObj != null) {
+                if (priceCategoryObj instanceof PriceCategory) {
+                    priceCategory = (PriceCategory) priceCategoryObj;
+                } else if (priceCategoryObj instanceof String) {
+                    try {
+                        priceCategory = PriceCategory.valueOf((String) priceCategoryObj);
+                    } catch (IllegalArgumentException e) {
+                        System.out.println("Warning: Invalid price category: " + priceCategoryObj);
+                    }
+                }
+            }
 
             // Create updated store object with existing ratings and products
             models.Store updatedStore = new models.Store(
@@ -360,7 +373,7 @@ public class ManagerConsole {
                 storeLogo,
                 new ArrayList<models.Product>(),  // Products will be maintained by the server, ensure type
                 0.0,  // Revenue will be maintained by the server
-                priceCategory // Pass fetched or default priceCategory
+                priceCategory  // Pass fetched or default priceCategory
             );
 
             // Create request to update store
@@ -564,7 +577,7 @@ public class ManagerConsole {
                 return;
             }
 
-            System.out.println("\nSales by Product Category:"); // Updated title
+            System.out.println("\nSales by Product Category:");  // Updated title
             for (Map<String, Object> m : details) {
                 // Use keys defined in server's response
                 System.out.printf("  Category: %s – Total Sales: %.2f, Quantity Sold: %d%n",

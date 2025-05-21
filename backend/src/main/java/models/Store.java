@@ -3,6 +3,8 @@ package models;
 import java.io.Serializable;
 import java.util.List;
 
+import enums.PriceCategory;
+
 public class Store implements Serializable {
     private static final long serialVersionUID = 1L;
 
@@ -15,9 +17,9 @@ public class Store implements Serializable {
     private String storeLogo;
     private List<Product> products;
     private double totalRevenue;
-    private String priceCategory;
+    private PriceCategory priceCategory;
 
-    public Store(String storeName, double latitude, double longitude, String foodCategory, double stars, int noOfVotes, String storeLogo, List<Product> products, double totalRevenue, String priceCategory) {
+    public Store(String storeName, double latitude, double longitude, String foodCategory, double stars, int noOfVotes, String storeLogo, List<Product> products, double totalRevenue, PriceCategory priceCategory) {
         this.storeName = storeName;
         this.latitude = latitude;
         this.longitude = longitude;
@@ -66,7 +68,7 @@ public class Store implements Serializable {
         return totalRevenue;
     }
 
-    public String getPriceCategory() {
+    public PriceCategory getPriceCategory() {
         return priceCategory;
     }
 
@@ -107,7 +109,7 @@ public class Store implements Serializable {
         this.totalRevenue = totalRevenue;
     }
 
-    public void setPriceCategory(String priceCategory) {
+    public void setPriceCategory(PriceCategory priceCategory) {
         this.priceCategory = priceCategory;
     }
 

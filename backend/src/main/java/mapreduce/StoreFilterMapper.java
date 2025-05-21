@@ -9,6 +9,7 @@ import org.json.JSONObject;
 
 import models.Product;
 import models.Store;
+import enums.PriceCategory;
 
 /*
  * StoreFilterMapper is a mapper class that filters stores based on certain criteria.
@@ -107,7 +108,15 @@ public class StoreFilterMapper implements Mapper {
             int noOfVotes = storeJson.getInt("noOfVotes");
             String storeLogo = storeJson.getString("storeLogo");
             double totalRevenue = storeJson.optDouble("totalRevenue", 0.0);
-            String priceCategory = storeJson.optString("priceCategory", null);
+            String priceCategoryStr = storeJson.optString("priceCategory", null);
+            PriceCategory priceCategory = null;
+            if (priceCategoryStr != null) {
+                try {
+                    priceCategory = PriceCategory.valueOf(priceCategoryStr);
+                } catch (IllegalArgumentException e) {
+                    System.err.println("Invalid price category: " + priceCategoryStr);
+                }
+            }
 
             // Extract and create product list if it exists
             List<Product> products = new ArrayList<>();

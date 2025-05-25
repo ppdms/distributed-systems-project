@@ -242,10 +242,7 @@ public class DataStore {
     }
     
     /**
-     * Process an order: validate store exists, check product availability,
-     * update quantities, and update store revenue.
-     * 
-     * @return null if successful, error message if failed
+     * Process an order by checking product availability and updating quantities.
      */
     public synchronized String processOrder(Order order) {
         String storeId = order.getStoreId();
@@ -256,8 +253,16 @@ public class DataStore {
             return "Store not found: " + storeId;
         }
         
-        // Get store products
+        // Get store products from both sources for consistency
         List<Product> storeProducts = products.get(storeId);
+        List<Product> storeObjectProducts = store.getProducts();
+        
+        // If products map is empty but store object has products, sync them
+        if ((storeProducts == null || storeProducts.isEmpty()) && storeObjectProducts != null && !storeObjectProducts.isEmpty()) {
+            products.put(storeId, new ArrayList<>(storeObjectProducts));
+            storeProducts = products.get(storeId);
+        }
+        
         if (storeProducts == null || storeProducts.isEmpty()) {
             return "No products available for store: " + storeId;
         }
@@ -305,6 +310,10 @@ public class DataStore {
         
         // Update the products list
         products.put(storeId, updatedProducts);
+        
+        // Also update the store object's product list to keep them in sync
+        store.getProducts().clear();
+        store.getProducts().addAll(updatedProducts);
         
         // Update store revenue
         store.addRevenue(order.getTotalAmount());
@@ -358,5 +367,119 @@ public class DataStore {
         } else {
             return PriceCategory.$$$;
         }
+    }
+    
+    /**
+     * Add a product to a store.
+     */
+    public synchronized boolean addProduct(String storeName, String productName, String productType, int availableAmount, double price) {
+        // Check if store exists
+        if (!stores.containsKey(storeName)) {
+            return false;
+        }
+        
+        // Get store's product list
+        List<Product> storeProducts = products.get(storeName);
+        if (storeProducts == null) {
+            storeProducts = new ArrayList<>();
+            products.put(storeName, storeProducts);
+        }
+        
+        // Check if product already exists
+        for (Product product : storeProducts) {
+            if (product.getProductName().equals(productName)) {
+                return false; // Product already exists
+            }
+        }
+        
+        // Add new product
+        Product newProduct = new Product(productName, productType, availableAmount, price);
+        storeProducts.add(newProduct);
+        
+        // Also add to the store's product list
+        Store store = stores.get(storeName);
+        store.getProducts().add(newProduct);
+        
+        return true;
+    }
+    
+    /**
+     * Update a product in a store.
+     */
+    public synchronized boolean updateProduct(String storeName, String productName, String newType, Integer newAmount, Double newPrice) {
+        // Check if store exists
+        if (!stores.containsKey(storeName)) {
+            return false;
+        }
+        
+        // Get store's product list
+        List<Product> storeProducts = products.get(storeName);
+        if (storeProducts == null) {
+            return false;
+        }
+        
+        // Find and update the product
+        for (int i = 0; i < storeProducts.size(); i++) {
+            Product product = storeProducts.get(i);
+            if (product.getProductName().equals(productName)) {
+                // Update fields if new values are provided
+                if (newType != null) {
+                    product.setProductType(newType);
+                }
+                if (newAmount != null) {
+                    product.setAvailableAmount(newAmount);
+                }
+                if (newPrice != null) {
+                    product.setPrice(newPrice);
+                }
+                
+                // Also update in the store's product list
+                Store store = stores.get(storeName);
+                List<Product> storeProductList = store.getProducts();
+                for (int j = 0; j < storeProductList.size(); j++) {
+                    if (storeProductList.get(j).getProductName().equals(productName)) {
+                        storeProductList.set(j, product);
+                        break;
+                    }
+                }
+                
+                return true;
+            }
+        }
+        
+        return false; // Product not found
+    }
+    
+    /**
+     * Remove a product from a store.
+     */
+    public synchronized boolean removeProduct(String storeName, String productName) {
+        // Check if store exists
+        if (!stores.containsKey(storeName)) {
+            return false;
+        }
+        
+        // Get store's product list
+        List<Product> storeProducts = products.get(storeName);
+        if (storeProducts == null) {
+            return false;
+        }
+        
+        // Find and remove the product
+        for (int i = 0; i < storeProducts.size(); i++) {
+            Product product = storeProducts.get(i);
+            if (product.getProductName().equals(productName)) {
+                storeProducts.remove(i);
+                
+                // Also remove from the store's product list
+                Store store = stores.get(storeName);
+                List<Product> storeProductList = store.getProducts();
+                storeProductList.removeIf(p -> p.getProductName().equals(productName));
+                
+                return true;
+            }
+        }
+        
+        return false; // Product not found
     }
 } 

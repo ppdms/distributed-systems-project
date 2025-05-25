@@ -112,6 +112,9 @@ public class ConfigManager {
         
         // Thread pool defaults
         props.setProperty("thread.pool.size", "10");
+        
+        // Replication defaults
+        props.setProperty("replication.factor", "3");
     }
     
     // Getter methods
@@ -175,6 +178,10 @@ public class ConfigManager {
     
     public String getLogLevel() {
         return properties.getProperty("logging.level", "INFO");
+    }
+    
+    public int getReplicationFactor() {
+        return getInt("replication.factor", 3);
     }
     
     private int getInt(String key, int defaultValue) {

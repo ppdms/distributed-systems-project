@@ -1,7 +1,9 @@
 package worker;
 
 import java.net.Socket;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,6 +13,8 @@ import config.ConfigManager;
 import enums.PriceCategory;
 import mapreduce.MapContext;
 import mapreduce.MapTask;
+import models.Order;
+import models.Product;
 import models.Store;
 import protocol.Request;
 import protocol.RequestType;
@@ -119,6 +123,8 @@ public class WorkerServer extends BaseServer {
                         return handleOrderProcessing(req);
                     case FILTER_STORES:
                         return handleFilterStores(req);
+                    case PRODUCT_SALES_ANALYSIS:
+                        return handleProductSalesAnalysis(req);
                     case AGGREGATE_SALES_PRODUCT:
                     case AGGREGATE_SALES_STORE:
                         return handleAggregateQuery(req);
@@ -156,7 +162,21 @@ public class WorkerServer extends BaseServer {
                         : new Response("ERROR", "Store already exists", null);
                     
                 case "UPDATE":
-                    return dataStore.updateStore(storeName, data)
+                    Store updatedStore = (Store) data.get("store");
+                    if (updatedStore == null) {
+                        return new Response("ERROR", "Missing store object for update", null);
+                    }
+                    
+                    // Convert Store object to field updates map
+                    Map<String, Object> updates = new HashMap<>();
+                    updates.put("latitude", updatedStore.getLatitude());
+                    updates.put("longitude", updatedStore.getLongitude());
+                    updates.put("foodCategory", updatedStore.getFoodCategory());
+                    updates.put("stars", updatedStore.getStars());
+                    updates.put("noOfVotes", updatedStore.getNoOfVotes());
+                    updates.put("storeLogo", updatedStore.getStoreLogo());
+                    
+                    return dataStore.updateStore(storeName, updates)
                         ? new Response("OK", "Store updated", null)
                         : new Response("ERROR", "Store not found", null);
                     
@@ -175,13 +195,58 @@ public class WorkerServer extends BaseServer {
             Map<String, Object> data = (Map<String, Object>) req.getData();
             String operation = (String) data.get("operation");
             String storeName = (String) data.get("storeName");
+            String productName = (String) data.get("productName");
             
             if (operation == null || storeName == null) {
                 return new Response("ERROR", "Missing required fields", null);
             }
             
-            // Simplified product operations
-            return new Response("OK", "Product operation completed", null);
+            switch (operation.toUpperCase()) {
+                case "ADD":
+                    if (productName == null) {
+                        return new Response("ERROR", "Missing product name for ADD operation", null);
+                    }
+                    
+                    // Extract product details
+                    String productType = (String) data.get("productType");
+                    Integer availableAmount = ((Number) data.get("availableAmount")).intValue();
+                    Double price = ((Number) data.get("price")).doubleValue();
+                    
+                    if (productType == null || availableAmount == null || price == null) {
+                        return new Response("ERROR", "Missing product details for ADD operation", null);
+                    }
+                    
+                    return dataStore.addProduct(storeName, productName, productType, availableAmount, price)
+                        ? new Response("OK", "Product added successfully", null)
+                        : new Response("ERROR", "Failed to add product (store not found or product already exists)", null);
+                
+                case "UPDATE":
+                    if (productName == null) {
+                        return new Response("ERROR", "Missing product name for UPDATE operation", null);
+                    }
+                    
+                    Integer newAmount = data.containsKey("availableAmount") ? 
+                        ((Number) data.get("availableAmount")).intValue() : null;
+                    Double newPrice = data.containsKey("price") ? 
+                        ((Number) data.get("price")).doubleValue() : null;
+                    String newType = (String) data.get("productType");
+                    
+                    return dataStore.updateProduct(storeName, productName, newType, newAmount, newPrice)
+                        ? new Response("OK", "Product updated successfully", null)
+                        : new Response("ERROR", "Failed to update product (store or product not found)", null);
+                
+                case "REMOVE":
+                    if (productName == null) {
+                        return new Response("ERROR", "Missing product name for REMOVE operation", null);
+                    }
+                    
+                    return dataStore.removeProduct(storeName, productName)
+                        ? new Response("OK", "Product removed successfully", null)
+                        : new Response("ERROR", "Failed to remove product (store or product not found)", null);
+                
+                default:
+                    return new Response("ERROR", "Unknown product operation: " + operation, null);
+            }
         }
         
         private Response handleQueryOperation(Request req) {
@@ -286,6 +351,88 @@ public class WorkerServer extends BaseServer {
             status.put("storeCount", dataStore.getStoreCount());
             status.put("activeConnections", ((java.util.concurrent.ThreadPoolExecutor)executor).getActiveCount());
             return new Response("OK", "Worker status", status);
+        }
+        
+        /**
+         * Handle product sales analysis requests.
+         */
+        private Response handleProductSalesAnalysis(Request req) {
+            try {
+                // Map to store total sales for each product category
+                Map<String, Double> categorySales = new HashMap<>();
+                // Map to store total quantity sold for each product category
+                Map<String, Integer> categoryQuantities = new HashMap<>();
+                // Map to quickly find product type by product name
+                Map<String, String> productTypeMap = new HashMap<>();
+
+                // Pre-compute product name -> product type mapping
+                Collection<Store> allStores = dataStore.getAllStoresRaw();
+                for (Store store : allStores) {
+                    if (store.getProducts() != null) {
+                        for (Product product : store.getProducts()) {
+                            productTypeMap.putIfAbsent(product.getProductName(), product.getProductType());
+                        }
+                    }
+                }
+
+                // Process all orders to calculate sales by category
+                List<Order> allOrders = dataStore.getAllOrders();
+                for (Order order : allOrders) {
+                    for (Order.OrderItem item : order.getItems()) {
+                        String productName = item.getProductName();
+                        String productType = productTypeMap.getOrDefault(productName, "Unknown");
+
+                        double itemTotal = item.getPrice() * item.getQuantity();
+                        int itemQuantity = item.getQuantity();
+
+                        // Update sales by category
+                        categorySales.put(
+                            productType,
+                            categorySales.getOrDefault(productType, 0.0) + itemTotal
+                        );
+
+                        // Update quantities by category
+                        categoryQuantities.put(
+                            productType,
+                            categoryQuantities.getOrDefault(productType, 0) + itemQuantity
+                        );
+                    }
+                }
+
+                // Create result structure with sales data
+                Map<String, Object> analysisResult = new HashMap<>();
+
+                // Convert category sales to a list of maps for easier client-side handling
+                List<Map<String, Object>> categoryDetails = new ArrayList<>();
+                for (String productType : categorySales.keySet()) {
+                    Map<String, Object> categoryDetail = new HashMap<>();
+                    categoryDetail.put("productCategory", productType);
+                    categoryDetail.put("totalSales", categorySales.get(productType));
+                    categoryDetail.put("quantitySold", categoryQuantities.get(productType));
+                    categoryDetails.add(categoryDetail);
+                }
+
+                // Sort by total sales (highest first)
+                categoryDetails.sort((a, b) -> Double.compare((Double)b.get("totalSales"), (Double)a.get("totalSales")));
+
+                // Add the sorted list to the result
+                analysisResult.put("salesByCategory", categoryDetails);
+
+                // Add summary statistics
+                double totalSales = categorySales.values().stream().mapToDouble(Double::doubleValue).sum();
+                int totalItems = categoryQuantities.values().stream().mapToInt(Integer::intValue).sum();
+                analysisResult.put("totalSales", totalSales);
+                analysisResult.put("totalItemsSold", totalItems);
+                analysisResult.put("categoryCount", categorySales.size());
+
+                // Include timestamp of analysis
+                analysisResult.put("analysisTimestamp", System.currentTimeMillis());
+
+                return new Response("OK", "Sales analysis by category completed", analysisResult);
+            } catch (Exception e) {
+                logger.severe("Product sales analysis failed: " + e.getMessage());
+                return new Response("ERROR", "Sales analysis failed: " + e.getMessage(), null);
+            }
         }
         
         /**

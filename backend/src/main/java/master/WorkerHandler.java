@@ -38,12 +38,27 @@ public class WorkerHandler {
     private final int workerCount;
     private volatile boolean shutdown = false;
     
+    private final ReplicaManager replicaManager;
+    private final ReplicationCoordinator replicationCoordinator;
+    
     public WorkerHandler(ConnectionPool connectionPool) {
         this.config = ConfigManager.getInstance();
         this.connectionPool = connectionPool;
         this.reducerHandler = new ReducerHandler(connectionPool);
         this.workerCount = config.getWorkerCount();
         this.executor = Executors.newCachedThreadPool();
+        this.replicaManager = null;
+        this.replicationCoordinator = null;
+    }
+    
+    public WorkerHandler(ConnectionPool connectionPool, ReplicaManager replicaManager, ReplicationCoordinator replicationCoordinator) {
+        this.config = ConfigManager.getInstance();
+        this.connectionPool = connectionPool;
+        this.reducerHandler = new ReducerHandler(connectionPool);
+        this.workerCount = config.getWorkerCount();
+        this.executor = Executors.newCachedThreadPool();
+        this.replicaManager = replicaManager;
+        this.replicationCoordinator = replicationCoordinator;
     }
     
     /**
@@ -59,17 +74,196 @@ public class WorkerHandler {
         }
         
         Request req = (Request) request;
+        
+        // Use active replication for write operations if replication is enabled
+        if (replicaManager != null && replicationCoordinator != null) {
+            return processRequestWithReplication(req);
+        } else {
+            // Fallback to original single-worker routing
+            return processRequestSingleWorker(req);
+        }
+    }
+    
+    /**
+     * Process request with active replication for write operations.
+     */
+    private Object processRequestWithReplication(Request req) {
+        RequestType type = RequestType.fromString(req.getRequestType());
+        
+        if (type == null) {
+            return new Response("ERROR", "Unknown request type: " + req.getRequestType(), null);
+        }
+        
+        switch (type) {
+            case STORE_OPERATION:
+                return handleStoreOperationWithReplication(req);
+            case PRODUCT_OPERATION:
+                return handleProductOperationWithReplication(req);
+            case ORDER_PROCESSING:
+                return handleOrderProcessingWithReplication(req);
+            default:
+                // For read operations, route to primary replica
+                return processRequestSingleWorker(req);
+        }
+    }
+    
+    /**
+     * Handle store operation with replication.
+     */
+    @SuppressWarnings("unchecked")
+    private Object handleStoreOperationWithReplication(Request req) {
+        try {
+            Map<String, Object> data = (Map<String, Object>) req.getData();
+            String operation = (String) data.get("operation");
+            String storeName = (String) data.get("storeName");
+            String storeData = (String) data.get("storeData");
+            
+            if (storeName == null) {
+                return new Response("ERROR", "Store name is required", null);
+            }
+            
+            // For ADD operations, assign replicas first
+            if ("ADD".equals(operation)) {
+                replicaManager.assignReplicas(storeName);
+            }
+            
+            // For DELETE operations, use broadcast (existing behavior)
+            if ("DELETE".equals(operation)) {
+                replicaManager.removeStore(storeName);
+                return handleAggregateQuery(req);
+            }
+            
+            // Replicate to all replicas
+            boolean success = replicationCoordinator.replicateStoreOperation(operation, storeName, storeData);
+            
+            if (success) {
+                return new Response("OK", "Store operation replicated successfully", null);
+            } else {
+                return new Response("ERROR", "Failed to replicate store operation", null);
+            }
+            
+        } catch (Exception e) {
+            logger.log(Level.SEVERE, "Error handling store operation with replication", e);
+            return new Response("ERROR", "Failed to process store operation: " + e.getMessage(), null);
+        }
+    }
+    
+    /**
+     * Handle product operation with replication.
+     */
+    @SuppressWarnings("unchecked")
+    private Object handleProductOperationWithReplication(Request req) {
+        try {
+            Map<String, Object> data = (Map<String, Object>) req.getData();
+            String operation = (String) data.get("operation");
+            String storeName = (String) data.get("storeName");
+            String productData = (String) data.get("productData");
+            
+            if (storeName == null) {
+                return new Response("ERROR", "Store name is required", null);
+            }
+            
+            // Ensure store has replicas assigned
+            replicaManager.assignReplicas(storeName);
+            
+            // Replicate to all replicas
+            boolean success = replicationCoordinator.replicateProductOperation(operation, storeName, productData);
+            
+            if (success) {
+                return new Response("OK", "Product operation replicated successfully", null);
+            } else {
+                return new Response("ERROR", "Failed to replicate product operation", null);
+            }
+            
+        } catch (Exception e) {
+            logger.log(Level.SEVERE, "Error handling product operation with replication", e);
+            return new Response("ERROR", "Failed to process product operation: " + e.getMessage(), null);
+        }
+    }
+    
+    /**
+     * Handle order processing with replication.
+     */
+    private Object handleOrderProcessingWithReplication(Request req) {
+        try {
+            // Extract store name from order data
+            String storeName = extractStoreNameFromOrder(req.getData());
+            
+            if (storeName == null) {
+                return new Response("ERROR", "Store name is required for order processing", null);
+            }
+            
+            // Ensure store has replicas assigned
+            replicaManager.assignReplicas(storeName);
+            
+            // Replicate to all replicas
+            boolean success = replicationCoordinator.replicateOrderProcessing(storeName, req.getData().toString());
+            
+            if (success) {
+                return new Response("OK", "Order processing replicated successfully", null);
+            } else {
+                return new Response("ERROR", "Failed to replicate order processing", null);
+            }
+            
+        } catch (Exception e) {
+            logger.log(Level.SEVERE, "Error handling order processing with replication", e);
+            return new Response("ERROR", "Failed to process order: " + e.getMessage(), null);
+        }
+    }
+    
+    /**
+     * Extract store name from order data.
+     */
+    private String extractStoreNameFromOrder(Object data) {
+        if (data instanceof models.Order) {
+            return ((models.Order) data).getStoreId();
+        }
+        // Handle other order data formats if needed
+        return null;
+    }
+    
+    /**
+     * Process request with single worker (original behavior).
+     */
+    private Object processRequestSingleWorker(Request req) {
+        // For read operations with replication, route to primary replica
+        if (replicaManager != null) {
+            String storeName = extractStoreNameFromRequest(req);
+            if (storeName != null) {
+                Integer primaryWorker = replicaManager.getPrimaryWorker(storeName);
+                if (primaryWorker != null) {
+                    try {
+                        return sendToWorker(primaryWorker, req);
+                    } catch (Exception e) {
+                        logger.log(Level.WARNING, "Primary worker " + primaryWorker + " failed, trying other replicas", e);
+                        // Try other replicas
+                        List<Integer> replicas = replicaManager.getHealthyReplicas(storeName);
+                        for (Integer workerId : replicas) {
+                            if (!workerId.equals(primaryWorker)) {
+                                try {
+                                    return sendToWorker(workerId, req);
+                                } catch (Exception e2) {
+                                    logger.log(Level.WARNING, "Replica worker " + workerId + " failed", e2);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        
+        // Fallback to original consistent hashing
         int workerId = selectWorker(req);
         
         try {
-            return sendToWorker(workerId, request);
+            return sendToWorker(workerId, req);
         } catch (Exception e) {
             logger.log(Level.WARNING, "Failed to process request on worker " + workerId, e);
             // Try another worker
             for (int i = 0; i < workerCount; i++) {
                 if (i != workerId) {
                     try {
-                        return sendToWorker(i, request);
+                        return sendToWorker(i, req);
                     } catch (Exception e2) {
                         logger.log(Level.WARNING, "Failed to process request on worker " + i, e2);
                     }
@@ -77,6 +271,48 @@ public class WorkerHandler {
             }
             return new Response("ERROR", "All workers failed: " + e.getMessage(), null);
         }
+    }
+    
+    /**
+     * Extract store name from request for routing.
+     */
+    private String extractStoreNameFromRequest(Request req) {
+        RequestType type = RequestType.fromString(req.getRequestType());
+        Object data = req.getData();
+        
+        if (type == null) return null;
+        
+        switch (type) {
+            case STORE_OPERATION:
+            case PRODUCT_OPERATION:
+                if (data instanceof Map) {
+                    Map<?, ?> map = (Map<?, ?>) data;
+                    Object storeName = map.get("storeName");
+                    if (storeName != null) return storeName.toString();
+                    Object storeId = map.get("storeId");
+                    if (storeId != null) return storeId.toString();
+                }
+                break;
+            case ORDER_PROCESSING:
+                return extractStoreNameFromOrder(data);
+            case QUERY_OPERATION:
+                if (data instanceof String) {
+                    String query = (String) data;
+                    if (query.startsWith("GET_STORE_")) {
+                        return query.substring("GET_STORE_".length());
+                    }
+                }
+                if (data instanceof Map) {
+                    Map<?, ?> map = (Map<?, ?>) data;
+                    Object storeName = map.get("storeName");
+                    if (storeName != null) return storeName.toString();
+                    Object storeId = map.get("storeId");
+                    if (storeId != null) return storeId.toString();
+                }
+                break;
+        }
+        
+        return null;
     }
     
     /**
@@ -120,6 +356,12 @@ public class WorkerHandler {
                     if (storeName != null) return storeName.toString();
                     Object storeId = map.get("storeId");
                     if (storeId != null) return storeId.toString();
+                }
+                break;
+            case ORDER_PROCESSING:
+                if (data instanceof models.Order) {
+                    models.Order order = (models.Order) data;
+                    return order.getStoreId();
                 }
                 break;
             case QUERY_OPERATION:
@@ -211,26 +453,90 @@ public class WorkerHandler {
         }
         
         // Collect and aggregate results
-        Map<String, Object> aggregated = new HashMap<>();
+        Object aggregatedResult = null;
         int successCount = 0;
         
-        for (Future<Response> future : futures) {
-            try {
-                Response resp = future.get(config.getConnectionTimeout(), TimeUnit.MILLISECONDS);
-                if ("OK".equals(resp.getStatus()) && resp.getData() instanceof Map) {
-                    successCount++;
-                    aggregateData(aggregated, (Map<String, Object>) resp.getData());
+        // Check if this is a GET_ALL_STORES query
+        boolean isGetAllStores = request.getData() instanceof String && "GET_ALL_STORES".equals(request.getData());
+        
+        // Check if this is a DELETE store operation
+        boolean isDeleteStore = false;
+        if (request.getData() instanceof Map) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> data = (Map<String, Object>) request.getData();
+            isDeleteStore = "DELETE".equals(data.get("operation"));
+        }
+        
+        // Check if this is a PRODUCT_SALES_ANALYSIS request
+        boolean isProductSalesAnalysis = "PRODUCT_SALES_ANALYSIS".equals(request.getRequestType());
+        
+        if (isGetAllStores) {
+            // For GET_ALL_STORES, aggregate lists of stores
+            List<Map<String, Object>> allStores = new ArrayList<>();
+            for (Future<Response> future : futures) {
+                try {
+                    Response resp = future.get(config.getConnectionTimeout(), TimeUnit.MILLISECONDS);
+                    if ("OK".equals(resp.getStatus()) && resp.getData() instanceof List) {
+                        successCount++;
+                        @SuppressWarnings("unchecked")
+                        List<Map<String, Object>> stores = (List<Map<String, Object>>) resp.getData();
+                        allStores.addAll(stores);
+                    }
+                } catch (Exception e) {
+                    logger.log(Level.WARNING, "Failed to get result from worker", e);
                 }
-            } catch (Exception e) {
-                logger.log(Level.WARNING, "Failed to get result from worker", e);
             }
+            aggregatedResult = allStores;
+        } else if (isDeleteStore) {
+            // For DELETE operations, just check if at least one worker succeeded
+            for (Future<Response> future : futures) {
+                try {
+                    Response resp = future.get(config.getConnectionTimeout(), TimeUnit.MILLISECONDS);
+                    if ("OK".equals(resp.getStatus())) {
+                        successCount++;
+                    }
+                } catch (Exception e) {
+                    logger.log(Level.WARNING, "Failed to get result from worker", e);
+                }
+            }
+            // Return a simple success response for DELETE operations
+            aggregatedResult = null;
+        } else if (isProductSalesAnalysis) {
+            // For PRODUCT_SALES_ANALYSIS, aggregate sales data specially
+            aggregatedResult = aggregateSalesData(futures);
+            successCount = aggregatedResult != null ? 1 : 0;
+        } else {
+            // For other aggregate queries (sales, etc.), aggregate maps
+            Map<String, Object> aggregated = new HashMap<>();
+            for (Future<Response> future : futures) {
+                try {
+                    Response resp = future.get(config.getConnectionTimeout(), TimeUnit.MILLISECONDS);
+                    if ("OK".equals(resp.getStatus()) && resp.getData() instanceof Map) {
+                        successCount++;
+                        aggregateData(aggregated, (Map<String, Object>) resp.getData());
+                    }
+                } catch (Exception e) {
+                    logger.log(Level.WARNING, "Failed to get result from worker", e);
+                }
+            }
+            aggregatedResult = aggregated;
         }
         
         if (successCount == 0) {
             return new Response("ERROR", "All workers failed", null);
         }
         
-        return new Response("OK", "Aggregation complete", aggregated);
+        String message;
+        if (isGetAllStores) {
+            message = "Stores retrieved";
+        } else if (isDeleteStore) {
+            message = "Store deleted";
+        } else if (isProductSalesAnalysis) {
+            message = "Sales analysis by category completed";
+        } else {
+            message = "Aggregation complete";
+        }
+        return new Response("OK", message, aggregatedResult);
     }
     
     /**
@@ -294,6 +600,74 @@ public class WorkerHandler {
                 aggregateData(targetMap, (Map<String, Object>) value);
             }
         });
+    }
+    
+    /**
+     * Aggregate sales data from multiple workers for PRODUCT_SALES_ANALYSIS.
+     */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> aggregateSalesData(List<Future<Response>> futures) {
+        Map<String, Double> categorySales = new HashMap<>();
+        Map<String, Integer> categoryQuantities = new HashMap<>();
+        
+        for (Future<Response> future : futures) {
+            try {
+                Response resp = future.get(config.getConnectionTimeout(), TimeUnit.MILLISECONDS);
+                if ("OK".equals(resp.getStatus()) && resp.getData() instanceof Map) {
+                    Map<String, Object> workerData = (Map<String, Object>) resp.getData();
+                    
+                    // Extract salesByCategory list from this worker
+                    List<Map<String, Object>> salesByCategory = 
+                        (List<Map<String, Object>>) workerData.get("salesByCategory");
+                    
+                    if (salesByCategory != null) {
+                        for (Map<String, Object> categoryData : salesByCategory) {
+                            String productCategory = (String) categoryData.get("productCategory");
+                            Double totalSales = ((Number) categoryData.get("totalSales")).doubleValue();
+                            Integer quantitySold = ((Number) categoryData.get("quantitySold")).intValue();
+                            
+                            // Aggregate by category
+                            categorySales.put(productCategory, 
+                                categorySales.getOrDefault(productCategory, 0.0) + totalSales);
+                            categoryQuantities.put(productCategory, 
+                                categoryQuantities.getOrDefault(productCategory, 0) + quantitySold);
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                logger.log(Level.WARNING, "Failed to aggregate sales data from worker", e);
+            }
+        }
+        
+        // Create aggregated result
+        Map<String, Object> aggregatedResult = new HashMap<>();
+        
+        // Convert aggregated data back to the expected format
+        List<Map<String, Object>> categoryDetails = new ArrayList<>();
+        for (String productCategory : categorySales.keySet()) {
+            Map<String, Object> categoryDetail = new HashMap<>();
+            categoryDetail.put("productCategory", productCategory);
+            categoryDetail.put("totalSales", categorySales.get(productCategory));
+            categoryDetail.put("quantitySold", categoryQuantities.get(productCategory));
+            categoryDetails.add(categoryDetail);
+        }
+        
+        // Sort by total sales (highest first)
+        categoryDetails.sort((a, b) -> Double.compare(
+            ((Number) b.get("totalSales")).doubleValue(), 
+            ((Number) a.get("totalSales")).doubleValue()));
+        
+        aggregatedResult.put("salesByCategory", categoryDetails);
+        
+        // Calculate summary statistics
+        double totalSales = categorySales.values().stream().mapToDouble(Double::doubleValue).sum();
+        int totalItems = categoryQuantities.values().stream().mapToInt(Integer::intValue).sum();
+        aggregatedResult.put("totalSales", totalSales);
+        aggregatedResult.put("totalItemsSold", totalItems);
+        aggregatedResult.put("categoryCount", categorySales.size());
+        aggregatedResult.put("analysisTimestamp", System.currentTimeMillis());
+        
+        return aggregatedResult;
     }
     
     /**

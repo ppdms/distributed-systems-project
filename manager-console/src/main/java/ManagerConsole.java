@@ -82,7 +82,8 @@ public class ManagerConsole {
             System.out.println(" 5. Remove Product");
             System.out.println(" 6. Update Product Stock");
             System.out.println(" 7. View Sales");
-            System.out.println(" 8. Exit");
+            System.out.println(" 8. List All Stores");
+            System.out.println(" 9. Exit");
             System.out.print("> ");
 
             String choice = scanner.nextLine().trim();
@@ -109,6 +110,9 @@ public class ManagerConsole {
                     viewSales(scanner); 
                     break;
                 case "8":
+                    listAllStores(scanner);
+                    break;
+                case "9":
                     try { 
                         in.close(); 
                         out.close(); 
@@ -130,20 +134,58 @@ public class ManagerConsole {
     private static void addStore(Scanner scanner) {
         try {
             // Prompt user for store details
-            System.out.println("Choose a store name: ");
-            String storeName = scanner.nextLine();
+            System.out.print("Choose a store name: ");
+            String storeName = scanner.nextLine().trim();
+            if (storeName.isEmpty()) {
+                System.out.println("Store name cannot be empty.");
+                return;
+            }
 
-            System.out.println("Choose a latitude: ");
-            double latitude = Double.parseDouble(scanner.nextLine());
+            System.out.print("Choose a latitude: ");
+            String latitudeStr = scanner.nextLine().trim();
+            if (latitudeStr.isEmpty()) {
+                System.out.println("Latitude cannot be empty.");
+                return;
+            }
+            double latitude;
+            try {
+                latitude = Double.parseDouble(latitudeStr);
+                if (latitude < -90 || latitude > 90) {
+                    System.out.println("Latitude must be between -90 and 90 degrees.");
+                    return;
+                }
+            } catch (NumberFormatException e) {
+                System.out.println("Invalid latitude. Please enter a valid number.");
+                return;
+            }
 
-            System.out.println("Choose a longitude: ");
-            double longitude = Double.parseDouble(scanner.nextLine());
+            System.out.print("Choose a longitude: ");
+            String longitudeStr = scanner.nextLine().trim();
+            if (longitudeStr.isEmpty()) {
+                System.out.println("Longitude cannot be empty.");
+                return;
+            }
+            double longitude;
+            try {
+                longitude = Double.parseDouble(longitudeStr);
+                if (longitude < -180 || longitude > 180) {
+                    System.out.println("Longitude must be between -180 and 180 degrees.");
+                    return;
+                }
+            } catch (NumberFormatException e) {
+                System.out.println("Invalid longitude. Please enter a valid number.");
+                return;
+            }
 
-            System.out.println("Choose a food category: ");
-            String foodCategory = scanner.nextLine();
+            System.out.print("Choose a food category: ");
+            String foodCategory = scanner.nextLine().trim();
+            if (foodCategory.isEmpty()) {
+                System.out.println("Food category cannot be empty.");
+                return;
+            }
 
-            System.out.println("Choose a store logo: ");
-            String storeLogo = scanner.nextLine();
+            System.out.print("Choose a store logo: ");
+            String storeLogo = scanner.nextLine().trim();
             System.out.println("");
 
             // Create store object
@@ -265,9 +307,30 @@ public class ManagerConsole {
             int retries = 0;
             final int MAX_RETRIES = 10;
 
-            // Prompt user for store name to update
-            System.out.println("Enter the name of the store to update: ");
-            String storeName = scanner.nextLine().trim();
+            // Interactive store selection
+            System.out.println("Select input method for store:");
+            System.out.println(" 1. Choose from available stores");
+            System.out.println(" 2. Enter store name manually");
+            System.out.print("> ");
+            String storeChoice = scanner.nextLine().trim();
+            
+            String storeName;
+            if ("1".equals(storeChoice)) {
+                storeName = selectStore(scanner, "update");
+                if (storeName == null) {
+                    return; // Operation cancelled
+                }
+            } else if ("2".equals(storeChoice)) {
+                System.out.print("Enter the name of the store to update: ");
+                storeName = scanner.nextLine().trim();
+                if (storeName.isEmpty()) {
+                    System.out.println("Store name cannot be empty.");
+                    return;
+                }
+            } else {
+                System.out.println("Invalid selection.");
+                return;
+            }
 
             // Create request to get store
             protocol.Request getRequest = new protocol.Request("QUERY_OPERATION", "GET_STORE_" + storeName);
@@ -322,16 +385,40 @@ public class ManagerConsole {
             System.out.println("Current latitude: " + storeData.get("latitude"));
             System.out.print("New latitude: ");
             String latitudeInput = scanner.nextLine().trim();
-            double latitude = latitudeInput.isEmpty() ? 
-                             (Double) storeData.get("latitude") : 
-                             Double.parseDouble(latitudeInput);
+            double latitude;
+            if (latitudeInput.isEmpty()) {
+                latitude = (Double) storeData.get("latitude");
+            } else {
+                try {
+                    latitude = Double.parseDouble(latitudeInput);
+                    if (latitude < -90 || latitude > 90) {
+                        System.out.println("Latitude must be between -90 and 90 degrees.");
+                        return;
+                    }
+                } catch (NumberFormatException e) {
+                    System.out.println("Invalid latitude. Please enter a valid number.");
+                    return;
+                }
+            }
 
             System.out.println("Current longitude: " + storeData.get("longitude"));
             System.out.print("New longitude: ");
             String longitudeInput = scanner.nextLine().trim();
-            double longitude = longitudeInput.isEmpty() ? 
-                              (Double) storeData.get("longitude") : 
-                              Double.parseDouble(longitudeInput);
+            double longitude;
+            if (longitudeInput.isEmpty()) {
+                longitude = (Double) storeData.get("longitude");
+            } else {
+                try {
+                    longitude = Double.parseDouble(longitudeInput);
+                    if (longitude < -180 || longitude > 180) {
+                        System.out.println("Longitude must be between -180 and 180 degrees.");
+                        return;
+                    }
+                } catch (NumberFormatException e) {
+                    System.out.println("Invalid longitude. Please enter a valid number.");
+                    return;
+                }
+            }
 
             System.out.println("Current food category: " + storeData.get("foodCategory"));
             System.out.print("New food category: ");
@@ -403,9 +490,30 @@ public class ManagerConsole {
      */
     private static void removeStore(Scanner scanner) {
         try {
-            // Prompt user for store name to remove
-            System.out.println("Enter the name of the store to remove: ");
-            String storeName = scanner.nextLine().trim();
+            // Interactive store selection
+            System.out.println("Select input method for store:");
+            System.out.println(" 1. Choose from available stores");
+            System.out.println(" 2. Enter store name manually");
+            System.out.print("> ");
+            String storeChoice = scanner.nextLine().trim();
+            
+            String storeName;
+            if ("1".equals(storeChoice)) {
+                storeName = selectStore(scanner, "removal");
+                if (storeName == null) {
+                    return; // Operation cancelled
+                }
+            } else if ("2".equals(storeChoice)) {
+                System.out.print("Enter the name of the store to remove: ");
+                storeName = scanner.nextLine().trim();
+                if (storeName.isEmpty()) {
+                    System.out.println("Store name cannot be empty.");
+                    return;
+                }
+            } else {
+                System.out.println("Invalid selection.");
+                return;
+            }
 
             // Create request to remove store
             Map<String, Object> operationData = new HashMap<>();
@@ -438,17 +546,80 @@ public class ManagerConsole {
      */
     private static void addProduct(Scanner scanner) {
         try {
-            // Prompt user for store name and product details
-            System.out.println("Enter store name for product addition:");
-            String storeName = scanner.nextLine().trim();
-            System.out.println("Enter product name:");
+            // Interactive store selection
+            System.out.println("Select input method for store:");
+            System.out.println(" 1. Choose from available stores");
+            System.out.println(" 2. Enter store name manually");
+            System.out.print("> ");
+            String storeChoice = scanner.nextLine().trim();
+            
+            String storeName;
+            if ("1".equals(storeChoice)) {
+                storeName = selectStore(scanner, "product addition");
+                if (storeName == null) {
+                    return; // Operation cancelled
+                }
+            } else if ("2".equals(storeChoice)) {
+                System.out.print("Enter store name for product addition: ");
+                storeName = scanner.nextLine().trim();
+                if (storeName.isEmpty()) {
+                    System.out.println("Store name cannot be empty.");
+                    return;
+                }
+            } else {
+                System.out.println("Invalid selection.");
+                return;
+            }
+
+            System.out.print("Enter product name: ");
             String productName = scanner.nextLine().trim();
-            System.out.println("Enter product type:");
+            if (productName.isEmpty()) {
+                System.out.println("Product name cannot be empty.");
+                return;
+            }
+
+            System.out.print("Enter product type: ");
             String productType = scanner.nextLine().trim();
-            System.out.println("Enter initial stock quantity:");
-            int quantity = Integer.parseInt(scanner.nextLine().trim());
-            System.out.println("Enter product price:");
-            double price = Double.parseDouble(scanner.nextLine().trim());
+            if (productType.isEmpty()) {
+                System.out.println("Product type cannot be empty.");
+                return;
+            }
+
+            System.out.print("Enter initial stock quantity: ");
+            String quantityStr = scanner.nextLine().trim();
+            if (quantityStr.isEmpty()) {
+                System.out.println("Stock quantity cannot be empty.");
+                return;
+            }
+            int quantity;
+            try {
+                quantity = Integer.parseInt(quantityStr);
+                if (quantity < 0) {
+                    System.out.println("Stock quantity must be non-negative.");
+                    return;
+                }
+            } catch (NumberFormatException e) {
+                System.out.println("Invalid stock quantity. Please enter a valid number.");
+                return;
+            }
+
+            System.out.print("Enter product price: ");
+            String priceStr = scanner.nextLine().trim();
+            if (priceStr.isEmpty()) {
+                System.out.println("Product price cannot be empty.");
+                return;
+            }
+            double price;
+            try {
+                price = Double.parseDouble(priceStr);
+                if (price < 0) {
+                    System.out.println("Product price must be non-negative.");
+                    return;
+                }
+            } catch (NumberFormatException e) {
+                System.out.println("Invalid price. Please enter a valid number.");
+                return;
+            }
 
             // Create a complete Product object
             models.Product product = new models.Product(productName, productType, quantity, price);
@@ -483,11 +654,55 @@ public class ManagerConsole {
      */
     private static void removeProduct(Scanner scanner) {
         try {
-            // Prompt user for store name and product name
-            System.out.println("Enter store name for product removal:");
-            String storeName = scanner.nextLine().trim();
-            System.out.println("Enter product name to remove:");
-            String productName = scanner.nextLine().trim();
+            // Interactive store selection
+            System.out.println("Select input method for store:");
+            System.out.println(" 1. Choose from available stores");
+            System.out.println(" 2. Enter store name manually");
+            System.out.print("> ");
+            String storeChoice = scanner.nextLine().trim();
+            
+            String storeName;
+            if ("1".equals(storeChoice)) {
+                storeName = selectStore(scanner, "product removal");
+                if (storeName == null) {
+                    return; // Operation cancelled
+                }
+            } else if ("2".equals(storeChoice)) {
+                System.out.print("Enter store name for product removal: ");
+                storeName = scanner.nextLine().trim();
+                if (storeName.isEmpty()) {
+                    System.out.println("Store name cannot be empty.");
+                    return;
+                }
+            } else {
+                System.out.println("Invalid selection.");
+                return;
+            }
+
+            // Interactive product selection
+            System.out.println("Select input method for product:");
+            System.out.println(" 1. Choose from available products");
+            System.out.println(" 2. Enter product name manually");
+            System.out.print("> ");
+            String productChoice = scanner.nextLine().trim();
+            
+            String productName;
+            if ("1".equals(productChoice)) {
+                productName = selectProduct(scanner, storeName, "removal");
+                if (productName == null) {
+                    return; // Operation cancelled
+                }
+            } else if ("2".equals(productChoice)) {
+                System.out.print("Enter product name to remove: ");
+                productName = scanner.nextLine().trim();
+                if (productName.isEmpty()) {
+                    System.out.println("Product name cannot be empty.");
+                    return;
+                }
+            } else {
+                System.out.println("Invalid selection.");
+                return;
+            }
 
             // Create request to remove product
             Map<String, Object> operationData = new HashMap<>();
@@ -516,13 +731,73 @@ public class ManagerConsole {
      */
     private static void updateProductStock(Scanner scanner) {
         try {
-            // Prompt user for store name, product name, and new stock quantity
-            System.out.println("Enter store name:");
-            String storeName = scanner.nextLine().trim();
-            System.out.println("Enter product name:");
-            String productName = scanner.nextLine().trim();
-            System.out.println("Enter new stock quantity:");
-            int quantity = Integer.parseInt(scanner.nextLine().trim());
+            // Interactive store selection
+            System.out.println("Select input method for store:");
+            System.out.println(" 1. Choose from available stores");
+            System.out.println(" 2. Enter store name manually");
+            System.out.print("> ");
+            String storeChoice = scanner.nextLine().trim();
+            
+            String storeName;
+            if ("1".equals(storeChoice)) {
+                storeName = selectStore(scanner, "stock update");
+                if (storeName == null) {
+                    return; // Operation cancelled
+                }
+            } else if ("2".equals(storeChoice)) {
+                System.out.print("Enter store name: ");
+                storeName = scanner.nextLine().trim();
+                if (storeName.isEmpty()) {
+                    System.out.println("Store name cannot be empty.");
+                    return;
+                }
+            } else {
+                System.out.println("Invalid selection.");
+                return;
+            }
+
+            // Interactive product selection
+            System.out.println("Select input method for product:");
+            System.out.println(" 1. Choose from available products");
+            System.out.println(" 2. Enter product name manually");
+            System.out.print("> ");
+            String productChoice = scanner.nextLine().trim();
+            
+            String productName;
+            if ("1".equals(productChoice)) {
+                productName = selectProduct(scanner, storeName, "stock update");
+                if (productName == null) {
+                    return; // Operation cancelled
+                }
+            } else if ("2".equals(productChoice)) {
+                System.out.print("Enter product name: ");
+                productName = scanner.nextLine().trim();
+                if (productName.isEmpty()) {
+                    System.out.println("Product name cannot be empty.");
+                    return;
+                }
+            } else {
+                System.out.println("Invalid selection.");
+                return;
+            }
+
+            System.out.print("Enter new stock quantity: ");
+            String quantityStr = scanner.nextLine().trim();
+            if (quantityStr.isEmpty()) {
+                System.out.println("Stock quantity cannot be empty.");
+                return;
+            }
+            int quantity;
+            try {
+                quantity = Integer.parseInt(quantityStr);
+                if (quantity < 0) {
+                    System.out.println("Stock quantity must be non-negative.");
+                    return;
+                }
+            } catch (NumberFormatException e) {
+                System.out.println("Invalid stock quantity. Please enter a valid number.");
+                return;
+            }
 
             // Create request to update product stock
             Map<String,Object> operationData = new HashMap<>();
@@ -610,6 +885,200 @@ public class ManagerConsole {
             addStore(scanner);
         } else {
             System.out.println("Invalid selection.");
+        }
+    }
+
+    /*
+     * Helper method to interactively select a store from available stores.
+     * Returns the selected store name, or null if cancelled/failed.
+     */
+    private static String selectStore(Scanner scanner, String operation) {
+        try {
+            // Get all stores
+            protocol.Request request = new protocol.Request("QUERY_OPERATION", "GET_ALL_STORES");
+            out.reset();
+            out.writeObject(request);
+            out.flush();
+
+            protocol.Response response = (protocol.Response) in.readObject();
+            if (!"OK".equals(response.getStatus())) {
+                System.out.println("Failed to retrieve stores: " + response.getMessage());
+                return null;
+            }
+
+            @SuppressWarnings("unchecked")
+            java.util.List<java.util.Map<String, Object>> stores = (java.util.List<java.util.Map<String, Object>>) response.getData();
+
+            if (stores == null || stores.isEmpty()) {
+                System.out.println("No stores found in the system.");
+                return null;
+            }
+
+            System.out.println("\nAvailable stores for " + operation + ":");
+            for (int i = 0; i < stores.size(); i++) {
+                java.util.Map<String, Object> store = stores.get(i);
+                System.out.printf("  %d. %s (%s)%n", i + 1, store.get("storeName"), store.get("foodCategory"));
+            }
+            System.out.println("  0. Cancel");
+            System.out.print("Select a store by number: ");
+
+            String input = scanner.nextLine().trim();
+            if (input.isEmpty()) {
+                System.out.println("Operation cancelled.");
+                return null;
+            }
+
+            int choice;
+            try {
+                choice = Integer.parseInt(input);
+            } catch (NumberFormatException e) {
+                System.out.println("Invalid selection. Operation cancelled.");
+                return null;
+            }
+
+            if (choice == 0) {
+                System.out.println("Operation cancelled.");
+                return null;
+            }
+
+            if (choice < 1 || choice > stores.size()) {
+                System.out.println("Invalid selection. Operation cancelled.");
+                return null;
+            }
+
+            return (String) stores.get(choice - 1).get("storeName");
+
+        } catch (Exception e) {
+            System.out.println("Error retrieving stores: " + e.getMessage());
+            return null;
+        }
+    }
+
+    /*
+     * Helper method to interactively select a product from a store's products.
+     * Returns the selected product name, or null if cancelled/failed.
+     */
+    private static String selectProduct(Scanner scanner, String storeName, String operation) {
+        try {
+            // Get store details including products
+            protocol.Request request = new protocol.Request("QUERY_OPERATION", "GET_STORE_" + storeName);
+            out.reset();
+            out.writeObject(request);
+            out.flush();
+
+            protocol.Response response = (protocol.Response) in.readObject();
+            if (!"OK".equals(response.getStatus())) {
+                System.out.println("Failed to retrieve store products: " + response.getMessage());
+                return null;
+            }
+
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Object> storeData = (java.util.Map<String, Object>) response.getData();
+            
+            @SuppressWarnings("unchecked")
+            java.util.List<java.util.Map<String, Object>> products = (java.util.List<java.util.Map<String, Object>>) storeData.get("products");
+
+            if (products == null || products.isEmpty()) {
+                System.out.println("No products found in store: " + storeName);
+                return null;
+            }
+
+            System.out.println("\nAvailable products in " + storeName + " for " + operation + ":");
+            for (int i = 0; i < products.size(); i++) {
+                java.util.Map<String, Object> product = products.get(i);
+                System.out.printf("  %d. %s (%s) - Stock: %d, Price: $%.2f%n", 
+                    i + 1, 
+                    product.get("productName"), 
+                    product.get("type"),
+                    product.get("availableAmount"),
+                    product.get("price"));
+            }
+            System.out.println("  0. Cancel");
+            System.out.print("Select a product by number: ");
+
+            String input = scanner.nextLine().trim();
+            if (input.isEmpty()) {
+                System.out.println("Operation cancelled.");
+                return null;
+            }
+
+            int choice;
+            try {
+                choice = Integer.parseInt(input);
+            } catch (NumberFormatException e) {
+                System.out.println("Invalid selection. Operation cancelled.");
+                return null;
+            }
+
+            if (choice == 0) {
+                System.out.println("Operation cancelled.");
+                return null;
+            }
+
+            if (choice < 1 || choice > products.size()) {
+                System.out.println("Invalid selection. Operation cancelled.");
+                return null;
+            }
+
+            return (String) products.get(choice - 1).get("productName");
+
+        } catch (Exception e) {
+            System.out.println("Error retrieving products: " + e.getMessage());
+            return null;
+        }
+    }
+
+    /*
+     * Lists all available stores in the system.
+     */
+    private static void listAllStores(Scanner scanner) {
+        try {
+            // Create request to get all stores
+            protocol.Request request = new protocol.Request("QUERY_OPERATION", "GET_ALL_STORES");
+            
+            // Send request to master server
+            out.reset();
+            out.writeObject(request);
+            out.flush();
+
+            // Receive response from master server
+            protocol.Response response = (protocol.Response) in.readObject();
+            if (!"OK".equals(response.getStatus())) {
+                System.out.println("Failed to retrieve stores: " + response.getMessage());
+                return;
+            }
+
+            // Extract stores data
+            @SuppressWarnings("unchecked")
+            java.util.List<java.util.Map<String, Object>> stores = (java.util.List<java.util.Map<String, Object>>) response.getData();
+
+            if (stores == null || stores.isEmpty()) {
+                System.out.println("\nNo stores found in the system.");
+                return;
+            }
+
+            System.out.println("\nAvailable Stores:");
+            System.out.println("==================");
+            for (java.util.Map<String, Object> store : stores) {
+                System.out.printf("Store: %s%n", store.get("storeName"));
+                System.out.printf("  Location: (%.6f, %.6f)%n", store.get("latitude"), store.get("longitude"));
+                System.out.printf("  Category: %s%n", store.get("foodCategory"));
+                System.out.printf("  Rating: %.1f stars (%d votes)%n", store.get("stars"), store.get("noOfVotes"));
+                
+                @SuppressWarnings("unchecked")
+                java.util.List<java.util.Map<String, Object>> products = (java.util.List<java.util.Map<String, Object>>) store.get("products");
+                if (products != null && !products.isEmpty()) {
+                    System.out.printf("  Products: %d items%n", products.size());
+                } else {
+                    System.out.println("  Products: No products available");
+                }
+                System.out.println();
+            }
+            
+            System.out.printf("Total stores: %d%n", stores.size());
+
+        } catch (Exception e) {
+            System.out.println("Error listing stores: " + e.getMessage());
         }
     }
 }

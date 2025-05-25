@@ -1,9 +1,9 @@
 package master;
 
-import config.ConfigManager;
-import connection.ConnectionPool;
 import java.net.Socket;
 import java.util.logging.Logger;
+
+import connection.ConnectionPool;
 import protocol.Request;
 import protocol.RequestType;
 import protocol.Response;
@@ -19,11 +19,17 @@ public class MasterServer extends BaseServer {
     
     private final WorkerHandler workerHandler;
     private final ConnectionPool connectionPool;
+    private final ReplicaManager replicaManager;
+    private final HealthMonitor healthMonitor;
+    private final ReplicationCoordinator replicationCoordinator;
     
     public MasterServer() {
         super("MasterServer", DEFAULT_PORT);
         this.connectionPool = new ConnectionPool();
-        this.workerHandler = new WorkerHandler(connectionPool);
+        this.replicaManager = new ReplicaManager();
+        this.healthMonitor = new HealthMonitor(replicaManager);
+        this.replicationCoordinator = new ReplicationCoordinator(replicaManager, connectionPool);
+        this.workerHandler = new WorkerHandler(connectionPool, replicaManager, replicationCoordinator);
     }
     
     @Override
@@ -37,7 +43,26 @@ public class MasterServer extends BaseServer {
     }
     
     @Override
+    public void start() {
+        super.start();
+        // Start health monitoring after server starts
+        healthMonitor.start();
+        logger.info("Active replication enabled with replication factor: " + 
+                   config.getReplicationFactor());
+    }
+    
+    @Override
     public void stop() {
+        // Stop health monitoring
+        if (healthMonitor != null) {
+            healthMonitor.stop();
+        }
+        
+        // Shutdown replication coordinator
+        if (replicationCoordinator != null) {
+            replicationCoordinator.shutdown();
+        }
+        
         // Shutdown connection pool
         if (connectionPool != null) {
             connectionPool.shutdown();
@@ -79,9 +104,18 @@ public class MasterServer extends BaseServer {
                     case FILTER_STORES:
                         return workerHandler.handleFilterStores(req);
                         
+                    case PRODUCT_SALES_ANALYSIS:
                     case AGGREGATE_SALES_PRODUCT:
                     case AGGREGATE_SALES_STORE:
                         return workerHandler.handleAggregateQuery(req);
+                        
+                    case STORE_OPERATION:
+                        // Handle store operations with potential broadcasting
+                        return handleStoreOperation(req);
+                        
+                    case QUERY_OPERATION:
+                        // For all queries, delegate to worker (including GET_ALL_STORES)
+                        return workerHandler.processRequest(request);
                         
                     case HEALTH_CHECK:
                         return new Response("OK", "Master server is healthy", null);
@@ -105,8 +139,43 @@ public class MasterServer extends BaseServer {
             status.put("activeConnections", ((java.util.concurrent.ThreadPoolExecutor)executor).getActiveCount());
             status.put("connectionPoolStats", connectionPool.getStats().toString());
             status.put("workerCount", workerHandler.getActiveWorkerCount());
+            
+            // Add replication statistics
+            if (replicaManager != null) {
+                status.put("replicationEnabled", true);
+                status.put("replicationStats", replicaManager.getReplicationStats());
+                status.put("healthMonitorRunning", healthMonitor.isRunning());
+            } else {
+                status.put("replicationEnabled", false);
+            }
+            
             return new Response("OK", "Master server status", status);
         }
+        
+        /**
+         * Handle store operations with broadcasting for DELETE operations.
+         */
+        @SuppressWarnings("unchecked")
+        private Response handleStoreOperation(Request req) {
+            try {
+                java.util.Map<String, Object> data = (java.util.Map<String, Object>) req.getData();
+                String operation = (String) data.get("operation");
+                
+                // For DELETE operations, broadcast to all workers to maintain consistency
+                if ("DELETE".equals(operation)) {
+                    return workerHandler.handleAggregateQuery(req);
+                } else {
+                    // For ADD and UPDATE, use normal single-worker routing
+                    Object result = workerHandler.processRequest(req);
+                    return (result instanceof Response) ? (Response) result : 
+                           new Response("ERROR", "Invalid response from worker", null);
+                }
+            } catch (Exception e) {
+                logger.severe("Error handling store operation: " + e.getMessage());
+                return new Response("ERROR", "Failed to process store operation: " + e.getMessage(), null);
+            }
+        }
+
     }
     
     public static void main(String[] args) {

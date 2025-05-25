@@ -1,0 +1,55 @@
+{
+  "deployment": {
+    "master": {
+      "ip": "192.168.1.100",
+      "port": 8080,
+      "component": "master",
+      "class": "master.MasterServer",
+      "args": []
+    },
+    "worker1": {
+      "ip": "192.168.1.101", 
+      "port": 8090,
+      "component": "worker",
+      "class": "worker.WorkerServer",
+      "args": ["0"]
+    },
+    "worker2": {
+      "ip": "192.168.1.101",
+      "port": 8091, 
+      "component": "worker",
+      "class": "worker.WorkerServer",
+      "args": ["1"]
+    },
+    "worker3": {
+      "ip": "192.168.1.102",
+      "port": 8092,
+      "component": "worker", 
+      "class": "worker.WorkerServer",
+      "args": ["2"]
+    },
+    "reducer1": {
+      "ip": "192.168.1.102",
+      "port": 8095,
+      "component": "reducer",
+      "class": "reducer.ReducerServer", 
+      "args": ["0"]
+    },
+    "reducer2": {
+      "ip": "192.168.1.103",
+      "port": 8096,
+      "component": "reducer",
+      "class": "reducer.ReducerServer",
+      "args": ["1"]
+    }
+  },
+  "java": {
+    "heap_size": "512m",
+    "classpath": "backend/target/classes;backend/target/dependency/*",
+    "config_file": "backend/config-distributed.properties"
+  },
+  "logging": {
+    "level": "INFO",
+    "directory": "logs"
+  }
+} 

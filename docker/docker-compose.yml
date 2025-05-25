@@ -1,7 +1,7 @@
 services:
   # Master server
   master:
-    build: .
+    build: ../backend
     container_name: food-delivery-master
     ports:
       - "8080:8080"
@@ -20,7 +20,7 @@ services:
 
   # Worker nodes
   worker1:
-    build: .
+    build: ../backend
     container_name: food-delivery-worker1
     ports:
       - "8090:8090"
@@ -32,7 +32,7 @@ services:
       - JAVA_OPTS=-Xmx512m
 
   worker2:
-    build: .
+    build: ../backend
     container_name: food-delivery-worker2
     ports:
       - "8091:8091"
@@ -44,7 +44,7 @@ services:
       - JAVA_OPTS=-Xmx512m
 
   worker3:
-    build: .
+    build: ../backend
     container_name: food-delivery-worker3
     ports:
       - "8092:8092"
@@ -57,7 +57,7 @@ services:
 
   # Reducer nodes
   reducer1:
-    build: .
+    build: ../backend
     container_name: food-delivery-reducer1
     ports:
       - "8095:8095"
@@ -69,7 +69,7 @@ services:
       - JAVA_OPTS=-Xmx512m
 
   reducer2:
-    build: .
+    build: ../backend
     container_name: food-delivery-reducer2
     ports:
       - "8096:8096"

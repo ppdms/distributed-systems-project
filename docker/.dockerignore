@@ -1,0 +1,30 @@
+# Exclude unnecessary files from Docker build context
+.git
+.gitignore
+*.md
+Dockerfile
+docker-compose.yml
+setup-docker-test.sh
+.dockerignore
+
+# Maven build artifacts (except what we need)
+target/surefire-reports
+target/maven-*
+target/test-classes
+
+# IDE files
+.vscode
+.idea
+*.iml
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
+
+# Temporary files
+*.tmp
+*.temp 

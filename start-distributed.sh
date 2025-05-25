@@ -22,7 +22,7 @@ PROJECT_NAME="food-delivery"
 # Deployment mode variables
 DEPLOYMENT_MODE="docker"  # default to docker
 TMUX_SESSION_NAME="${PROJECT_NAME}-${DEPLOYMENT_MODE}"
-DOCKER_COMPOSE_FILE="${PROJECT_ROOT_DIR}/backend/docker-compose.yml"
+DOCKER_COMPOSE_FILE="${PROJECT_ROOT_DIR}/docker/docker-compose.yml"
 DOCKER_COMPOSE_CMD="docker-compose -f ${DOCKER_COMPOSE_FILE}"
 
 # Colors for output - fixed to work properly
@@ -179,7 +179,11 @@ function build_project() {
             module_pom_file="${PROJECT_ROOT_DIR}/backend/pom.xml"
             module_src_dir="${PROJECT_ROOT_DIR}/backend/src"
             marker_file="${PROJECT_ROOT_DIR}/backend/target/.build_timestamp_${DEPLOYMENT_MODE}"
-            config_file_to_check="${PROJECT_ROOT_DIR}/backend/config${config_suffix}.properties"
+            if [ "$DEPLOYMENT_MODE" = "docker" ]; then
+                config_file_to_check="${PROJECT_ROOT_DIR}/docker/config${config_suffix}.properties"
+            else
+                config_file_to_check="${PROJECT_ROOT_DIR}/backend/config${config_suffix}.properties"
+            fi
         else
             module_root_dir="${PROJECT_ROOT_DIR}/${mod}"
             module_pom_file="${PROJECT_ROOT_DIR}/${mod}/pom.xml"
@@ -272,7 +276,11 @@ function build_project() {
                 fi
 
                 echo -e "${YELLOW}→ Preparing backend config for $DEPLOYMENT_MODE mode...${NC}"
-                local source_config="${PROJECT_ROOT_DIR}/backend/config${config_suffix}.properties"
+                if [ "$DEPLOYMENT_MODE" = "docker" ]; then
+                    local source_config="${PROJECT_ROOT_DIR}/docker/config${config_suffix}.properties"
+                else
+                    local source_config="${PROJECT_ROOT_DIR}/backend/config${config_suffix}.properties"
+                fi
                 local target_config="${PROJECT_ROOT_DIR}/backend/src/main/resources/config.properties"
                 
                 if [ -f "$source_config" ]; then

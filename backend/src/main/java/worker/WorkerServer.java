@@ -211,16 +211,12 @@ public class WorkerServer extends BaseServer {
                 // Execute map function on local data
                 MapContext context = new MapContext();
                 
-                // Convert stores to string format for mapper
+                // Convert stores to JSON format for mapper
                 Map<String, List<String>> storeData = new HashMap<>();
                 for (Store store : dataStore.getAllStoresRaw()) {
-                    // Serialize store to string representation
-                    List<String> storeInfo = Arrays.asList(
-                        "name:" + store.getStoreName(),
-                        "category:" + store.getFoodCategory(),
-                        "stars:" + store.getStars(),
-                        "priceCategory:" + store.getPriceCategory()
-                    );
+                    // Serialize store to JSON representation
+                    String storeJson = serializeStoreToJson(store);
+                    List<String> storeInfo = Arrays.asList(storeJson);
                     storeData.put(store.getStoreName(), storeInfo);
                 }
                 
@@ -265,6 +261,59 @@ public class WorkerServer extends BaseServer {
             status.put("storeCount", dataStore.getStoreCount());
             status.put("activeConnections", ((java.util.concurrent.ThreadPoolExecutor)executor).getActiveCount());
             return new Response("OK", "Worker status", status);
+        }
+        
+        /**
+         * Serialize a Store object to JSON string format.
+         */
+        private String serializeStoreToJson(Store store) {
+            try {
+                StringBuilder json = new StringBuilder();
+                json.append("{");
+                json.append("\"storeName\":\"").append(escapeJson(store.getStoreName())).append("\",");
+                json.append("\"latitude\":").append(store.getLatitude()).append(",");
+                json.append("\"longitude\":").append(store.getLongitude()).append(",");
+                json.append("\"foodCategory\":\"").append(escapeJson(store.getFoodCategory())).append("\",");
+                json.append("\"stars\":").append(store.getStars()).append(",");
+                json.append("\"noOfVotes\":").append(store.getNoOfVotes()).append(",");
+                json.append("\"storeLogo\":\"").append(escapeJson(store.getStoreLogo())).append("\",");
+                json.append("\"totalRevenue\":").append(store.getTotalRevenue()).append(",");
+                json.append("\"priceCategory\":\"").append(store.getPriceCategory() != null ? store.getPriceCategory().toString() : "null").append("\",");
+                
+                // Add products array
+                json.append("\"products\":[");
+                if (store.getProducts() != null) {
+                    for (int i = 0; i < store.getProducts().size(); i++) {
+                        if (i > 0) json.append(",");
+                        models.Product product = store.getProducts().get(i);
+                        json.append("{");
+                        json.append("\"productName\":\"").append(escapeJson(product.getProductName())).append("\",");
+                        json.append("\"type\":\"").append(escapeJson(product.getProductType())).append("\",");
+                        json.append("\"availableAmount\":").append(product.getAvailableAmount()).append(",");
+                        json.append("\"price\":").append(product.getPrice());
+                        json.append("}");
+                    }
+                }
+                json.append("]");
+                json.append("}");
+                
+                return json.toString();
+            } catch (Exception e) {
+                logger.severe("Error serializing store to JSON: " + e.getMessage());
+                return "{}";
+            }
+        }
+        
+        /**
+         * Escape JSON special characters.
+         */
+        private String escapeJson(String str) {
+            if (str == null) return "";
+            return str.replace("\\", "\\\\")
+                     .replace("\"", "\\\"")
+                     .replace("\n", "\\n")
+                     .replace("\r", "\\r")
+                     .replace("\t", "\\t");
         }
     }
     

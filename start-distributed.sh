@@ -499,31 +499,24 @@ function stop_local_services_and_tmux() {
 function stop_local_services_only() {
     # Kill Java processes for our services
     echo -e "${BLUE}Attempting to find local Java services based on command line patterns...${NC}"
-    echo "DEBUG stop_local_services_only: Entered function."
     if ! command -v pgrep &> /dev/null; then
         echo -e "${RED}FATAL: 'pgrep' command not found. This script requires 'pgrep'. Please install it and ensure it's in your PATH.${NC}"
         return 1
     fi
-    echo "DEBUG stop_local_services_only: 'pgrep' command confirmed."
 
     local pids_master pids_worker pids_reducer
-    echo "DEBUG stop_local_services_only: Declared PID variables."
 
     pids_master=$(pgrep -f "master\\.MasterServer" 2>/dev/null || true)
-    echo "DEBUG stop_local_services_only: pgrep master. Raw PIDs: [$pids_master]"
 
     pids_worker=$(pgrep -f "worker\\.WorkerServer" 2>/dev/null || true)
-    echo "DEBUG stop_local_services_only: pgrep worker. Raw PIDs: [$pids_worker]"
 
     pids_reducer=$(pgrep -f "reducer\\.ReducerServer" 2>/dev/null || true)
-    echo "DEBUG stop_local_services_only: pgrep reducer. Raw PIDs: [$pids_reducer]"
 
     local combined_pids_str="$pids_master $pids_worker $pids_reducer"
     # `pgrep` might output PIDs separated by newlines or spaces.
     # Convert newlines to spaces, then use xargs to trim and normalize spacing.
     # The result will be a space-separated list of PIDs, or an empty string.
     local pids_found=$(echo "$combined_pids_str" | tr '\n' ' ' | xargs)
-    echo "DEBUG stop_local_services_only: Combined and processed PIDs for 'if' check: [$pids_found]"
 
     if [ -n "$pids_found" ]; then
         echo -e "${YELLOW}Found running local Java services. PIDs: $pids_found${NC}"

@@ -1,7 +1,9 @@
 services:
   # Master server
   master:
-    build: ../backend
+    build:
+      context: ../backend
+      dockerfile: ../docker/Dockerfile
     container_name: food-delivery-master
     ports:
       - "8080:8080"
@@ -17,10 +19,13 @@ services:
       - reducer2
     environment:
       - JAVA_OPTS=-Xmx512m
+      - DEPLOYMENT_ENV=docker
 
   # Worker nodes
   worker1:
-    build: ../backend
+    build:
+      context: ../backend
+      dockerfile: ../docker/Dockerfile
     container_name: food-delivery-worker1
     ports:
       - "8090:8090"
@@ -30,9 +35,12 @@ services:
         ipv4_address: 172.20.0.11
     environment:
       - JAVA_OPTS=-Xmx512m
+      - DEPLOYMENT_ENV=docker
 
   worker2:
-    build: ../backend
+    build:
+      context: ../backend
+      dockerfile: ../docker/Dockerfile
     container_name: food-delivery-worker2
     ports:
       - "8091:8091"
@@ -42,9 +50,12 @@ services:
         ipv4_address: 172.20.0.12
     environment:
       - JAVA_OPTS=-Xmx512m
+      - DEPLOYMENT_ENV=docker
 
   worker3:
-    build: ../backend
+    build:
+      context: ../backend
+      dockerfile: ../docker/Dockerfile
     container_name: food-delivery-worker3
     ports:
       - "8092:8092"
@@ -54,10 +65,13 @@ services:
         ipv4_address: 172.20.0.13
     environment:
       - JAVA_OPTS=-Xmx512m
+      - DEPLOYMENT_ENV=docker
 
   # Reducer nodes
   reducer1:
-    build: ../backend
+    build:
+      context: ../backend
+      dockerfile: ../docker/Dockerfile
     container_name: food-delivery-reducer1
     ports:
       - "8095:8095"
@@ -67,9 +81,12 @@ services:
         ipv4_address: 172.20.0.21
     environment:
       - JAVA_OPTS=-Xmx512m
+      - DEPLOYMENT_ENV=docker
 
   reducer2:
-    build: ../backend
+    build:
+      context: ../backend
+      dockerfile: ../docker/Dockerfile
     container_name: food-delivery-reducer2
     ports:
       - "8096:8096"
@@ -79,6 +96,7 @@ services:
         ipv4_address: 172.20.0.22
     environment:
       - JAVA_OPTS=-Xmx512m
+      - DEPLOYMENT_ENV=docker
 
 networks:
   food-delivery-net:

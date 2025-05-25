@@ -74,7 +74,13 @@ public abstract class BaseConnectionHandler implements Runnable {
                 }
             }
         } catch (IOException e) {
-            logger.log(Level.SEVERE, "Failed to initialize connection", e);
+            // Check if this is a health check probe to reduce log noise
+            if (e.getMessage() != null && (e.getMessage().contains("Health check probe detected") || 
+                                         e.getMessage().contains("Stream initialization timeout"))) {
+                logger.fine("Health check connection handled: " + e.getMessage());
+            } else {
+                logger.log(Level.SEVERE, "Failed to initialize connection", e);
+            }
         } finally {
             cleanup();
         }
@@ -84,9 +90,36 @@ public abstract class BaseConnectionHandler implements Runnable {
      * Initialize input and output streams.
      */
     protected void initializeStreams() throws IOException {
-        out = new ObjectOutputStream(socket.getOutputStream());
-        out.flush(); // Important to flush header
-        in = new ObjectInputStream(socket.getInputStream());
+        // Set a short timeout for stream initialization to detect health check probes
+        int originalTimeout = socket.getSoTimeout();
+        try {
+            socket.setSoTimeout(2000); // 2 second timeout for initialization
+            
+            // Create output stream first and flush to send header
+            out = new ObjectOutputStream(socket.getOutputStream());
+            out.flush(); // Important to flush header before creating input stream
+            
+            // Now create input stream - client should have created output stream by now
+            in = new ObjectInputStream(socket.getInputStream());
+            
+            // Restore original timeout
+            socket.setSoTimeout(originalTimeout);
+            
+        } catch (EOFException e) {
+            // This is likely a health check probe (nc, telnet, etc.) that doesn't send ObjectInputStream headers
+            logger.fine("Health check probe detected, closing gracefully: " + socket.getRemoteSocketAddress());
+            throw new IOException("Health check probe detected", e);
+        } catch (java.net.SocketTimeoutException e) {
+            // Connection didn't send proper ObjectInputStream header within timeout
+            logger.fine("Connection timed out during stream initialization (likely health check): " + socket.getRemoteSocketAddress());
+            throw new IOException("Stream initialization timeout", e);
+        } catch (IOException e) {
+            // Restore original timeout even on error
+            try {
+                socket.setSoTimeout(originalTimeout);
+            } catch (IOException ignored) {}
+            throw e;
+        }
     }
     
     /**

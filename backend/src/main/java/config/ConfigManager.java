@@ -201,11 +201,11 @@ public class ConfigManager {
         System.out.println("Master port: " + config.getMasterPort());
         System.out.println("Worker count: " + config.getWorkerCount());
         for (int i = 0; i < config.getWorkerCount(); i++) {
-            System.out.println("Worker " + i + " port: " + config.getWorkerPort(i));
+            System.out.println("Worker " + i + " host: " + config.getWorkerHost(i) + " port: " + config.getWorkerPort(i));
         }
         System.out.println("Reducer count: " + config.getReducerCount());
         for (int i = 0; i < config.getReducerCount(); i++) {
-            System.out.println("Reducer " + i + " port: " + config.getReducerPort(i));
+            System.out.println("Reducer " + i + " host: " + config.getReducerHost(i) + " port: " + config.getReducerPort(i));
         }
     }
 } 

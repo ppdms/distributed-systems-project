@@ -1,0 +1,88 @@
+services:
+  # Master server
+  master:
+    build: .
+    container_name: food-delivery-master
+    ports:
+      - "8080:8080"
+    command: ["java", "-cp", "/app/classes:/app/dependency/*", "master.MasterServer"]
+    networks:
+      food-delivery-net:
+        ipv4_address: 172.20.0.10
+    depends_on:
+      - worker1
+      - worker2
+      - worker3
+      - reducer1
+      - reducer2
+    environment:
+      - JAVA_OPTS=-Xmx512m
+
+  # Worker nodes
+  worker1:
+    build: .
+    container_name: food-delivery-worker1
+    ports:
+      - "8090:8090"
+    command: ["java", "-cp", "/app/classes:/app/dependency/*", "worker.WorkerServer", "0"]
+    networks:
+      food-delivery-net:
+        ipv4_address: 172.20.0.11
+    environment:
+      - JAVA_OPTS=-Xmx512m
+
+  worker2:
+    build: .
+    container_name: food-delivery-worker2
+    ports:
+      - "8091:8091"
+    command: ["java", "-cp", "/app/classes:/app/dependency/*", "worker.WorkerServer", "1"]
+    networks:
+      food-delivery-net:
+        ipv4_address: 172.20.0.12
+    environment:
+      - JAVA_OPTS=-Xmx512m
+
+  worker3:
+    build: .
+    container_name: food-delivery-worker3
+    ports:
+      - "8092:8092"
+    command: ["java", "-cp", "/app/classes:/app/dependency/*", "worker.WorkerServer", "2"]
+    networks:
+      food-delivery-net:
+        ipv4_address: 172.20.0.13
+    environment:
+      - JAVA_OPTS=-Xmx512m
+
+  # Reducer nodes
+  reducer1:
+    build: .
+    container_name: food-delivery-reducer1
+    ports:
+      - "8095:8095"
+    command: ["java", "-cp", "/app/classes:/app/dependency/*", "reducer.ReducerServer", "0"]
+    networks:
+      food-delivery-net:
+        ipv4_address: 172.20.0.21
+    environment:
+      - JAVA_OPTS=-Xmx512m
+
+  reducer2:
+    build: .
+    container_name: food-delivery-reducer2
+    ports:
+      - "8096:8096"
+    command: ["java", "-cp", "/app/classes:/app/dependency/*", "reducer.ReducerServer", "1"]
+    networks:
+      food-delivery-net:
+        ipv4_address: 172.20.0.22
+    environment:
+      - JAVA_OPTS=-Xmx512m
+
+networks:
+  food-delivery-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16 

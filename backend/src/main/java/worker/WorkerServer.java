@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.logging.Logger;
 
 import config.ConfigManager;
+import enums.PriceCategory;
 import mapreduce.MapContext;
 import mapreduce.MapTask;
 import models.Store;
@@ -38,10 +39,8 @@ public class WorkerServer extends BaseServer {
         super("WorkerServer-" + workerId, calculateWorkerPort(workerId));
         this.workerId = workerId;
         
-        // Load sample data on first worker
-        if (workerId == 0) {
-            loadSampleData();
-        }
+        // Load sample data on all workers (shared static dataStore)
+        loadSampleData();
     }
     
     private static int calculateWorkerPort(int workerId) {
@@ -192,6 +191,14 @@ public class WorkerServer extends BaseServer {
                 String query = (String) data;
                 if ("GET_ALL_STORES".equals(query)) {
                     return new Response("OK", "Stores retrieved", dataStore.getAllStores());
+                } else if (query.startsWith("GET_STORE_")) {
+                    String storeName = query.substring("GET_STORE_".length());
+                    Map<String, Object> store = dataStore.getStore(storeName);
+                    if (store != null) {
+                        return new Response("OK", "Store retrieved", store);
+                    } else {
+                        return new Response("ERROR", "Store not found: " + storeName, null);
+                    }
                 }
             }
             
@@ -236,14 +243,32 @@ public class WorkerServer extends BaseServer {
         }
         
         private Response handleOrderProcessing(Request req) {
-            // Simplified order processing
-            return new Response("OK", "Order processed", null);
+            Object data = req.getData();
+            
+            if (!(data instanceof models.Order)) {
+                return new Response("ERROR", "Invalid order data type, expected models.Order", null);
+            }
+            
+            models.Order order = (models.Order) data;
+            String storeId = order.getStoreId();
+            
+            // Process the order
+            String result = dataStore.processOrder(order);
+            
+            if (result == null) {
+                // Order processed successfully
+                logger.info("New order placed: " + order.getOrderId() + " for store: " + storeId);
+                return new Response("OK", "Order processed successfully", order.getOrderId());
+            } else {
+                // Order failed
+                return new Response("ERROR", result, null);
+            }
         }
         
         @SuppressWarnings("unchecked")
         private Response handleFilterStores(Request req) {
             Map<String, Object> criteria = (Map<String, Object>) req.getData();
-            List<Map<String, Object>> filtered = dataStore.filterStores(criteria);
+            List<Map<String, Object>> filtered = dataStore.filterStoresMinimal(criteria);
             return new Response("OK", "Stores filtered", filtered);
         }
         
@@ -278,7 +303,9 @@ public class WorkerServer extends BaseServer {
                 json.append("\"noOfVotes\":").append(store.getNoOfVotes()).append(",");
                 json.append("\"storeLogo\":\"").append(escapeJson(store.getStoreLogo())).append("\",");
                 json.append("\"totalRevenue\":").append(store.getTotalRevenue()).append(",");
-                json.append("\"priceCategory\":\"").append(store.getPriceCategory() != null ? store.getPriceCategory().toString() : "null").append("\",");
+                // Calculate priceCategory dynamically
+                PriceCategory priceCategory = dataStore.calculatePriceCategory(store.getStoreName());
+                json.append("\"priceCategory\":\"").append(priceCategory.toString()).append("\",");
                 
                 // Add products array
                 json.append("\"products\":[");

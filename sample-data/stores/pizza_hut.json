@@ -1,0 +1,36 @@
+{
+  "storeName": "Pizza Hut",
+  "latitude": 37.9932963,
+  "longitude": 23.733413,
+  "foodCategory": "pizzeria",
+  "stars": 4,
+  "noOfVotes": 20,
+  "storeLogo": "/sample-data/stores/images/pizza_hut_logo.png",
+  "products": [
+    {
+      "productName": "Pepperoni Pizza",
+      "productType": "pizza",
+      "availableAmount": 1500,
+      "price": 10.5
+    },
+    {
+      "productName": "Vegetarian Pizza",
+      "productType": "pizza",
+      "availableAmount": 800,
+      "price": 9.0
+    },
+    {
+      "productName": "BBQ Chicken Pizza",
+      "productType": "pizza",
+      "availableAmount": 600,
+      "price": 12.0
+    },
+    {
+      "productName": "Cheese Pizza",
+      "productType": "pizza",
+      "availableAmount": 1000,
+      "price": 8.5
+    }
+  ],
+  "totalRevenue": 36770.0
+}

@@ -7,9 +7,9 @@ import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import enums.PriceCategory;
 import models.Product;
 import models.Store;
-import enums.PriceCategory;
 
 /*
  * StoreFilterMapper is a mapper class that filters stores based on certain criteria.
@@ -149,31 +149,9 @@ public class StoreFilterMapper implements Mapper {
         try {
             JSONObject storeJson = new JSONObject();
 
-            // Add basic store properties
+            // Only include minimal data: storeName and foodCategory
             storeJson.put("storeName", store.getStoreName());
-            storeJson.put("latitude", store.getLatitude());
-            storeJson.put("longitude", store.getLongitude());
             storeJson.put("foodCategory", store.getFoodCategory());
-            storeJson.put("stars", store.getStars());
-            storeJson.put("noOfVotes", store.getNoOfVotes());
-            storeJson.put("storeLogo", store.getStoreLogo());
-            storeJson.put("totalRevenue", store.getTotalRevenue());
-            storeJson.put("priceCategory", store.getPriceCategory());
-
-            // Add products if they exist
-            JSONArray productsArray = new JSONArray();
-            List<Product> products = store.getProducts();
-            if (products != null) {
-                for (Product product : products) {
-                    JSONObject productJson = new JSONObject();
-                    productJson.put("productName", product.getProductName());
-                    productJson.put("type", product.getProductType());
-                    productJson.put("availableAmount", product.getAvailableAmount());
-                    productJson.put("price", product.getPrice());
-                    productsArray.put(productJson);
-                }
-            }
-            storeJson.put("products", productsArray);
 
             return storeJson.toString();
         } catch (Exception e) {

@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
+import enums.PriceCategory;
+import models.Order;
 import models.Product;
 import models.Store;
 
@@ -18,6 +20,7 @@ import models.Store;
 public class DataStore {
     private final Map<String, Store> stores = new ConcurrentHashMap<>();
     private final Map<String, List<Product>> products = new ConcurrentHashMap<>();
+    private final Map<String, List<Order>> orders = new ConcurrentHashMap<>();
     
     /**
      * Add a store to the data store.
@@ -101,6 +104,22 @@ public class DataStore {
     }
     
     /**
+     * Filter stores based on criteria and return minimal data.
+     * Returns only storeName and foodCategory for each matching store.
+     */
+    public List<Map<String, Object>> filterStoresMinimal(Map<String, Object> criteria) {
+        return stores.values().stream()
+            .filter(store -> matchesCriteria(store, criteria))
+            .map(store -> {
+                Map<String, Object> minimalMap = new HashMap<>();
+                minimalMap.put("storeName", store.getStoreName());
+                minimalMap.put("foodCategory", store.getFoodCategory());
+                return minimalMap;
+            })
+            .collect(Collectors.toList());
+    }
+    
+    /**
      * Check if store matches filter criteria.
      */
     private boolean matchesCriteria(Store store, Map<String, Object> criteria) {
@@ -120,7 +139,8 @@ public class DataStore {
         
         if (criteria.containsKey("priceCategory")) {
             String priceCategory = (String) criteria.get("priceCategory");
-            if (!store.getPriceCategory().toString().equalsIgnoreCase(priceCategory)) {
+            PriceCategory calculatedPriceCategory = calculatePriceCategory(store.getStoreName());
+            if (!calculatedPriceCategory.toString().equalsIgnoreCase(priceCategory)) {
                 return false;
             }
         }
@@ -140,8 +160,25 @@ public class DataStore {
         map.put("stars", store.getStars());
         map.put("noOfVotes", store.getNoOfVotes());
         map.put("storeLogo", store.getStoreLogo());
-        map.put("priceCategory", store.getPriceCategory().toString());
-        map.put("productCount", store.getProducts().size());
+        map.put("totalRevenue", store.getTotalRevenue());
+        // Calculate priceCategory dynamically based on product prices
+        PriceCategory priceCategory = calculatePriceCategory(store.getStoreName());
+        map.put("priceCategory", priceCategory.toString());
+        
+        // Add products
+        List<Map<String, Object>> productMaps = new ArrayList<>();
+        if (store.getProducts() != null) {
+            for (Product product : store.getProducts()) {
+                Map<String, Object> productMap = new HashMap<>();
+                productMap.put("productName", product.getProductName());
+                productMap.put("type", product.getProductType());
+                productMap.put("availableAmount", product.getAvailableAmount());
+                productMap.put("price", product.getPrice());
+                productMaps.add(productMap);
+            }
+        }
+        map.put("products", productMaps);
+        
         return map;
     }
     
@@ -157,5 +194,169 @@ public class DataStore {
      */
     public boolean isEmpty() {
         return stores.isEmpty();
+    }
+    
+    /**
+     * Get a specific store by name.
+     */
+    public Map<String, Object> getStore(String storeName) {
+        Store store = stores.get(storeName);
+        if (store == null) {
+            return null;
+        }
+        return storeToMapWithProducts(store);
+    }
+    
+    /**
+     * Convert Store to Map representation with full product details.
+     */
+    private Map<String, Object> storeToMapWithProducts(Store store) {
+        Map<String, Object> map = new HashMap<>();
+        map.put("storeName", store.getStoreName());
+        map.put("latitude", store.getLatitude());
+        map.put("longitude", store.getLongitude());
+        map.put("foodCategory", store.getFoodCategory());
+        map.put("stars", store.getStars());
+        map.put("noOfVotes", store.getNoOfVotes());
+        map.put("storeLogo", store.getStoreLogo());
+        map.put("totalRevenue", store.getTotalRevenue());
+        // Calculate priceCategory dynamically based on product prices
+        PriceCategory priceCategory = calculatePriceCategory(store.getStoreName());
+        map.put("priceCategory", priceCategory.toString());
+        
+        // Add full product details
+        List<Map<String, Object>> productMaps = new ArrayList<>();
+        if (store.getProducts() != null) {
+            for (Product product : store.getProducts()) {
+                Map<String, Object> productMap = new HashMap<>();
+                productMap.put("productName", product.getProductName());
+                productMap.put("type", product.getProductType());
+                productMap.put("availableAmount", product.getAvailableAmount());
+                productMap.put("price", product.getPrice());
+                productMaps.add(productMap);
+            }
+        }
+        map.put("products", productMaps);
+        
+        return map;
+    }
+    
+    /**
+     * Process an order: validate store exists, check product availability,
+     * update quantities, and update store revenue.
+     * 
+     * @return null if successful, error message if failed
+     */
+    public synchronized String processOrder(Order order) {
+        String storeId = order.getStoreId();
+        
+        // Validate store exists
+        Store store = stores.get(storeId);
+        if (store == null) {
+            return "Store not found: " + storeId;
+        }
+        
+        // Get store products
+        List<Product> storeProducts = products.get(storeId);
+        if (storeProducts == null || storeProducts.isEmpty()) {
+            return "No products available for store: " + storeId;
+        }
+        
+        // Create a map for quick product lookup
+        Map<String, Product> productMap = new HashMap<>();
+        for (Product product : storeProducts) {
+            productMap.put(product.getProductName(), product);
+        }
+        
+        // Check product availability
+        for (Order.OrderItem item : order.getItems()) {
+            Product product = productMap.get(item.getProductName());
+            
+            if (product == null) {
+                return "Product not available: " + item.getProductName();
+            }
+            
+            if (product.getAvailableAmount() < item.getQuantity()) {
+                return "Insufficient quantity for product: " + item.getProductName() + 
+                       " (available: " + product.getAvailableAmount() + ", requested: " + item.getQuantity() + ")";
+            }
+        }
+        
+        // Update product quantities
+        List<Product> updatedProducts = new ArrayList<>();
+        for (Product product : storeProducts) {
+            Product updatedProduct = product;
+            
+            for (Order.OrderItem item : order.getItems()) {
+                if (product.getProductName().equals(item.getProductName())) {
+                    // Create new product with updated quantity
+                    updatedProduct = new Product(
+                        product.getProductName(),
+                        product.getProductType(),
+                        product.getAvailableAmount() - item.getQuantity(),
+                        product.getPrice()
+                    );
+                    break;
+                }
+            }
+            
+            updatedProducts.add(updatedProduct);
+        }
+        
+        // Update the products list
+        products.put(storeId, updatedProducts);
+        
+        // Update store revenue
+        store.addRevenue(order.getTotalAmount());
+        
+        // Store the order
+        orders.computeIfAbsent(storeId, k -> new ArrayList<>()).add(order);
+        
+        return null; // Success
+    }
+    
+    /**
+     * Get all orders for analytics.
+     */
+    public List<Order> getAllOrders() {
+        List<Order> allOrders = new ArrayList<>();
+        for (List<Order> storeOrders : orders.values()) {
+            allOrders.addAll(storeOrders);
+        }
+        return allOrders;
+    }
+    
+    /**
+     * Calculate price category for a store based on average product prices.
+     * This matches the logic from the old implementation.
+     */
+    public PriceCategory calculatePriceCategory(String storeName) {
+        List<Product> storeProducts = products.get(storeName);
+        if (storeProducts == null || storeProducts.isEmpty()) {
+            return PriceCategory.$; // Default for stores with no products
+        }
+        
+        double sum = 0;
+        int count = 0;
+        for (Product product : storeProducts) {
+            // Only consider products with positive available amount (active products)
+            if (product.getAvailableAmount() > 0) {
+                sum += product.getPrice();
+                count++;
+            }
+        }
+        
+        if (count == 0) {
+            return PriceCategory.$; // Default if no active products
+        }
+        
+        double averagePrice = sum / count;
+        if (averagePrice <= 5.0) {
+            return PriceCategory.$;
+        } else if (averagePrice <= 15.0) {
+            return PriceCategory.$$;
+        } else {
+            return PriceCategory.$$$;
+        }
     }
 } 

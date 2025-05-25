@@ -1,14 +1,25 @@
 package master;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
 import config.ConfigManager;
 import connection.ConnectionPool;
 import connection.PooledConnection;
-import java.io.IOException;
-import java.util.*;
-import java.util.concurrent.*;
-import java.util.logging.Level;
-import java.util.logging.Logger;
-import mapreduce.*;
+import mapreduce.MapTask;
+import mapreduce.Mapper;
+import mapreduce.ReduceTask;
+import mapreduce.Reducer;
+import mapreduce.StoreFilterMapper;
+import mapreduce.StoreFilterReducer;
 import protocol.Request;
 import protocol.RequestType;
 import protocol.Response;
@@ -103,7 +114,22 @@ public class WorkerHandler {
         switch (type) {
             case STORE_OPERATION:
             case PRODUCT_OPERATION:
+                if (data instanceof Map) {
+                    Map<?, ?> map = (Map<?, ?>) data;
+                    Object storeName = map.get("storeName");
+                    if (storeName != null) return storeName.toString();
+                    Object storeId = map.get("storeId");
+                    if (storeId != null) return storeId.toString();
+                }
+                break;
             case QUERY_OPERATION:
+                if (data instanceof String) {
+                    String query = (String) data;
+                    if (query.startsWith("GET_STORE_")) {
+                        // Extract store name from GET_STORE_StoreName
+                        return query.substring("GET_STORE_".length());
+                    }
+                }
                 if (data instanceof Map) {
                     Map<?, ?> map = (Map<?, ?>) data;
                     Object storeName = map.get("storeName");
@@ -274,11 +300,61 @@ public class WorkerHandler {
      * Parse store JSON string to Map.
      */
     private Map<String, Object> parseStoreJson(String json) {
-        // Simple JSON parsing - in production use proper JSON library
-        Map<String, Object> store = new HashMap<>();
-        // Implementation would parse JSON properly
-        store.put("json", json);
-        return store;
+        try {
+            org.json.JSONObject jsonObject = new org.json.JSONObject(json);
+            Map<String, Object> store = new HashMap<>();
+            
+            // Parse required fields
+            store.put("storeName", jsonObject.getString("storeName"));
+            store.put("foodCategory", jsonObject.getString("foodCategory"));
+            
+            // Parse optional fields if they exist (for full store data)
+            if (jsonObject.has("latitude")) {
+                store.put("latitude", jsonObject.getDouble("latitude"));
+            }
+            if (jsonObject.has("longitude")) {
+                store.put("longitude", jsonObject.getDouble("longitude"));
+            }
+            if (jsonObject.has("stars")) {
+                store.put("stars", jsonObject.getDouble("stars"));
+            }
+            if (jsonObject.has("noOfVotes")) {
+                store.put("noOfVotes", jsonObject.getInt("noOfVotes"));
+            }
+            if (jsonObject.has("storeLogo")) {
+                store.put("storeLogo", jsonObject.getString("storeLogo"));
+            }
+            if (jsonObject.has("totalRevenue")) {
+                store.put("totalRevenue", jsonObject.getDouble("totalRevenue"));
+            }
+            if (jsonObject.has("priceCategory")) {
+                store.put("priceCategory", jsonObject.getString("priceCategory"));
+            }
+            
+            // Parse products array if it exists
+            if (jsonObject.has("products")) {
+                org.json.JSONArray productsArray = jsonObject.getJSONArray("products");
+                List<Map<String, Object>> products = new ArrayList<>();
+                for (int i = 0; i < productsArray.length(); i++) {
+                    org.json.JSONObject productJson = productsArray.getJSONObject(i);
+                    Map<String, Object> product = new HashMap<>();
+                    product.put("productName", productJson.getString("productName"));
+                    product.put("type", productJson.getString("type"));
+                    product.put("availableAmount", productJson.getInt("availableAmount"));
+                    product.put("price", productJson.getDouble("price"));
+                    products.add(product);
+                }
+                store.put("products", products);
+            }
+            
+            return store;
+        } catch (org.json.JSONException e) {
+            logger.log(Level.WARNING, "Failed to parse store JSON: " + json, e);
+            // Fallback to the original behavior to avoid breaking existing code
+            Map<String, Object> store = new HashMap<>();
+            store.put("json", json);
+            return store;
+        }
     }
     
     /**

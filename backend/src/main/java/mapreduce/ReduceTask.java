@@ -1,7 +1,8 @@
 package mapreduce;
 
 import java.io.Serializable;
-import java.util.*;
+import java.util.List;
+import java.util.Map;
 
 /**
  * A serializable task for reduce operations.

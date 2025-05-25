@@ -1,7 +1,10 @@
 package mapreduce;
 
 import java.io.Serializable;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Context for mappers to emit intermediate key/value pairs.

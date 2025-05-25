@@ -18,7 +18,6 @@ import server.BaseServer;
  * Extends BaseServer to leverage common functionality.
  */
 public class ReducerServer extends BaseServer {
-    private static final int DEFAULT_PORT = 8095;
     private static final Logger logger = Logger.getLogger(ReducerServer.class.getName());
     
     private final int reducerId;

@@ -2,7 +2,6 @@ package worker;
 
 import java.net.Socket;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -21,13 +20,13 @@ import protocol.RequestType;
 import protocol.Response;
 import server.BaseServer;
 import utils.DataLoader;
+import utils.SalesCalculator;
 
 /**
  * Refactored WorkerServer with reduced complexity.
  * Extends BaseServer to leverage common functionality.
  */
 public class WorkerServer extends BaseServer {
-    private static final int DEFAULT_PORT = 8090;
     private static final Logger logger = Logger.getLogger(WorkerServer.class.getName());
     
     // In-memory data store (shared across all worker instances)
@@ -288,7 +287,8 @@ public class WorkerServer extends BaseServer {
                 for (Store store : dataStore.getAllStoresRaw()) {
                     // Serialize store to JSON representation
                     String storeJson = serializeStoreToJson(store);
-                    List<String> storeInfo = Arrays.asList(storeJson);
+                    List<String> storeInfo = new ArrayList<>();
+                    storeInfo.add(storeJson);
                     storeData.put(store.getStoreName(), storeInfo);
                 }
                 
@@ -419,8 +419,8 @@ public class WorkerServer extends BaseServer {
                 analysisResult.put("salesByCategory", categoryDetails);
 
                 // Add summary statistics
-                double totalSales = categorySales.values().stream().mapToDouble(Double::doubleValue).sum();
-                int totalItems = categoryQuantities.values().stream().mapToInt(Integer::intValue).sum();
+                double totalSales = SalesCalculator.calculateTotalSales(categorySales);
+                int totalItems = SalesCalculator.calculateTotalItems(categoryQuantities);
                 analysisResult.put("totalSales", totalSales);
                 analysisResult.put("totalItemsSold", totalItems);
                 analysisResult.put("categoryCount", categorySales.size());

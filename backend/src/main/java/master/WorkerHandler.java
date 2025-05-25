@@ -23,6 +23,7 @@ import mapreduce.StoreFilterReducer;
 import protocol.Request;
 import protocol.RequestType;
 import protocol.Response;
+import utils.SalesCalculator;
 
 /**
  * Refactored WorkerHandler with simplified connection management and reduced complexity.
@@ -660,8 +661,8 @@ public class WorkerHandler {
         aggregatedResult.put("salesByCategory", categoryDetails);
         
         // Calculate summary statistics
-        double totalSales = categorySales.values().stream().mapToDouble(Double::doubleValue).sum();
-        int totalItems = categoryQuantities.values().stream().mapToInt(Integer::intValue).sum();
+        double totalSales = SalesCalculator.calculateTotalSales(categorySales);
+        int totalItems = SalesCalculator.calculateTotalItems(categoryQuantities);
         aggregatedResult.put("totalSales", totalSales);
         aggregatedResult.put("totalItemsSold", totalItems);
         aggregatedResult.put("categoryCount", categorySales.size());

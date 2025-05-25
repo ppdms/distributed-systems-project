@@ -70,7 +70,7 @@ format_timestamp() {
 }
 
 function print_usage() {
-    echo -e "${BLUE}Usage: ./start-distributed-refactored.sh [mode] [command]${NC}"
+    echo -e "${BLUE}Usage: ./start-distributed.sh [mode] [command]${NC}"
     echo ""
     echo -e "${CYAN}Deployment Modes:${NC}"
     echo "  docker         - Run services in Docker containers (default)"
@@ -90,10 +90,10 @@ function print_usage() {
     echo "  monitor        - Monitor resource usage"
     echo ""
     echo -e "${CYAN}Examples:${NC}"
-    echo "  ./start-distributed-refactored.sh docker setup"
-    echo "  ./start-distributed-refactored.sh local setup"
-    echo "  ./start-distributed-refactored.sh docker stop"
-    echo "  ./start-distributed-refactored.sh local rebuild-setup"
+    echo "  ./start-distributed.sh docker setup"
+    echo "  ./start-distributed.sh local setup"
+    echo "  ./start-distributed.sh docker stop"
+    echo "  ./start-distributed.sh local rebuild-setup"
     echo ""
     echo -e "${YELLOW}Note: If no mode is specified, 'docker' is assumed for backward compatibility${NC}"
 }

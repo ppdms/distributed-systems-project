@@ -193,4 +193,19 @@ public class ConfigManager {
     public boolean getBoolean(String key, boolean defaultValue) {
         return Boolean.parseBoolean(properties.getProperty(key, String.valueOf(defaultValue)));
     }
+    
+    // Debug main method
+    public static void main(String[] args) {
+        ConfigManager config = ConfigManager.getInstance();
+        System.out.println("=== Configuration Debug ===");
+        System.out.println("Master port: " + config.getMasterPort());
+        System.out.println("Worker count: " + config.getWorkerCount());
+        for (int i = 0; i < config.getWorkerCount(); i++) {
+            System.out.println("Worker " + i + " port: " + config.getWorkerPort(i));
+        }
+        System.out.println("Reducer count: " + config.getReducerCount());
+        for (int i = 0; i < config.getReducerCount(); i++) {
+            System.out.println("Reducer " + i + " port: " + config.getReducerPort(i));
+        }
+    }
 } 

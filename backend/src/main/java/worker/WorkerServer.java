@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.logging.Logger;
 
+import config.ConfigManager;
 import mapreduce.MapContext;
 import mapreduce.MapTask;
 import models.Store;
@@ -34,7 +35,7 @@ public class WorkerServer extends BaseServer {
     }
     
     public WorkerServer(int workerId) {
-        super("WorkerServer-" + workerId, DEFAULT_PORT + workerId);
+        super("WorkerServer-" + workerId, calculateWorkerPort(workerId));
         this.workerId = workerId;
         
         // Load sample data on first worker
@@ -43,9 +44,15 @@ public class WorkerServer extends BaseServer {
         }
     }
     
+    private static int calculateWorkerPort(int workerId) {
+        ConfigManager config = ConfigManager.getInstance();
+        return config.getWorkerPort(workerId);
+    }
+    
     @Override
     protected int getServerPort(int defaultPort) {
-        return config.getWorkerPort(workerId);
+        // The correct port is already calculated in the constructor
+        return defaultPort;
     }
     
     @Override

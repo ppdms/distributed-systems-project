@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.logging.Logger;
 
+import config.ConfigManager;
 import mapreduce.ReduceTask;
 import protocol.Request;
 import protocol.RequestType;
@@ -27,13 +28,18 @@ public class ReducerServer extends BaseServer {
     }
     
     public ReducerServer(int reducerId) {
-        super("ReducerServer-" + reducerId, DEFAULT_PORT + reducerId);
+        super("ReducerServer-" + reducerId, calculateReducerPort(reducerId));
         this.reducerId = reducerId;
+    }
+    
+    private static int calculateReducerPort(int reducerId) {
+        ConfigManager config = ConfigManager.getInstance();
+        return config.getReducerPort(reducerId);
     }
     
     @Override
     protected int getServerPort(int defaultPort) {
-        return config.getReducerPort(reducerId);
+        return defaultPort; // The correct port is already calculated in the constructor
     }
     
     @Override

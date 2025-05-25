@@ -266,13 +266,12 @@ function build_project() {
                     exit 1
                 fi
                 
-                if [ "$DEPLOYMENT_MODE" = "docker" ]; then
-                    echo -e "${YELLOW}→ Copying backend dependencies for Docker image...${NC}"
-                    mvn -f "${PROJECT_ROOT_DIR}/backend/pom.xml" dependency:copy-dependencies -DoutputDirectory="${PROJECT_ROOT_DIR}/backend/target/dependency" -q
-                    if [ $? -ne 0 ]; then 
-                        echo -e "${RED}Error: Backend dependency copy failed${NC}"
-                        exit 1
-                    fi
+                # Always copy dependencies for backend as local mode also uses backend/target/dependency/* in classpath
+                echo -e "${YELLOW}→ Copying backend dependencies...${NC}"
+                mvn -f "${PROJECT_ROOT_DIR}/backend/pom.xml" dependency:copy-dependencies -DoutputDirectory="${PROJECT_ROOT_DIR}/backend/target/dependency" -q
+                if [ $? -ne 0 ]; then 
+                    echo -e "${RED}Error: Backend dependency copy failed${NC}"
+                    exit 1
                 fi
 
                 echo -e "${YELLOW}→ Preparing backend config for $DEPLOYMENT_MODE mode...${NC}"
@@ -400,43 +399,59 @@ function setup_docker_tmux_session() {
 }
 
 function setup_local_tmux_session() {
-    echo -e "${BLUE}→ Setting up local tmux session...${NC}"
+    echo -e "${BLUE}→ Setting up local tmux session (mirroring Docker setup)...${NC}"
     
     local backend_cp="backend/target/backend-1.0-SNAPSHOT.jar:backend/target/dependency/*:common/target/common-1.0-SNAPSHOT.jar"
     local dummy_client_cp="$backend_cp:dummy-client/target/dummy-client-1.0-SNAPSHOT.jar"
     local manager_console_cp="$backend_cp:manager-console/target/manager-console-1.0-SNAPSHOT.jar"
 
-    # Create Services window
-    tmux new-session -d -s "${TMUX_SESSION_NAME}" -n "Services"
-    
-    # Split into 6 panes for services
-    tmux split-window -v -p 83 -t "${TMUX_SESSION_NAME}:Services.0"  # Master
-    tmux split-window -v -p 80 -t "${TMUX_SESSION_NAME}:Services.1"  # Worker1
-    tmux split-window -v -p 75 -t "${TMUX_SESSION_NAME}:Services.2"  # Worker2
-    tmux split-window -v -p 67 -t "${TMUX_SESSION_NAME}:Services.3"  # Worker3
-    tmux split-window -v -p 50 -t "${TMUX_SESSION_NAME}:Services.4"  # Reducer1
-    # Last pane is Reducer2
-
-    # Start services
-    tmux send-keys -t "${TMUX_SESSION_NAME}:Services.0" "cd '$PROJECT_ROOT_DIR' ; echo 'Starting Master Server...'; java -cp '$backend_cp' master.MasterServer" C-m
-    tmux send-keys -t "${TMUX_SESSION_NAME}:Services.1" "cd '$PROJECT_ROOT_DIR' ; echo 'Starting Worker 0...'; java -cp '$backend_cp' worker.WorkerServer 0" C-m
-    tmux send-keys -t "${TMUX_SESSION_NAME}:Services.2" "cd '$PROJECT_ROOT_DIR' ; echo 'Starting Worker 1...'; java -cp '$backend_cp' worker.WorkerServer 1" C-m
-    tmux send-keys -t "${TMUX_SESSION_NAME}:Services.3" "cd '$PROJECT_ROOT_DIR' ; echo 'Starting Worker 2...'; java -cp '$backend_cp' worker.WorkerServer 2" C-m
-    tmux send-keys -t "${TMUX_SESSION_NAME}:Services.4" "cd '$PROJECT_ROOT_DIR' ; echo 'Starting Reducer 0...'; java -cp '$backend_cp' reducer.ReducerServer 0" C-m
-    tmux send-keys -t "${TMUX_SESSION_NAME}:Services.5" "cd '$PROJECT_ROOT_DIR' ; echo 'Starting Reducer 1...'; java -cp '$backend_cp' reducer.ReducerServer 1" C-m
-
-    # Create Clients window
-    tmux new-window -t "${TMUX_SESSION_NAME}" -n "Clients"
+    # Create Clients window (this will be the first window, index 0)
+    tmux new-session -d -s "${TMUX_SESSION_NAME}" -n "Clients" 
     tmux split-window -h -p 50 -t "${TMUX_SESSION_NAME}:Clients.0"
 
-    # Wait a bit for services to start
-    sleep 5
+    # Create ServiceLogs window (this will be the second window, index 1)
+    tmux new-window -t "${TMUX_SESSION_NAME}" -n "ServiceLogs"
     
+    # Split ServiceLogs window into 6 panes, similar to Docker setup
+    # Panes are .0, .1, .2, .3, .4, .5 relative to ServiceLogs window after these splits in this order:
+    # Initial: .0
+    # 1. split-v .0 -> .0 (top), .1 (bottom)
+    # 2. split-v .0 -> .0 (top), .2 (middle), .1 (bottom)
+    # 3. split-h .0 -> .0 (top-L), .3 (top-R) | .2 (mid-full) | .1 (bot-full)
+    # 4. split-h .2 -> .0|.3 | .2(mid-L)|.4(mid-R) | .1(bot-full)
+    # 5. split-h .1 -> .0|.3 | .2|.4 | .1(bot-L)|.5(bot-R)
+    tmux split-window -v -p 67 -t "${TMUX_SESSION_NAME}:ServiceLogs.0"
+    tmux split-window -v -p 50 -t "${TMUX_SESSION_NAME}:ServiceLogs.0" 
+    tmux split-window -h -p 50 -t "${TMUX_SESSION_NAME}:ServiceLogs.0"
+    tmux split-window -h -p 50 -t "${TMUX_SESSION_NAME}:ServiceLogs.2" 
+    tmux split-window -h -p 50 -t "${TMUX_SESSION_NAME}:ServiceLogs.1"
+
+    # Start services in their respective panes (following Docker's pane assignment logic)
+    # ServiceLogs.0: Master
+    # ServiceLogs.3: Worker1 (WorkerServer 0)
+    # ServiceLogs.2: Worker2 (WorkerServer 1)
+    # ServiceLogs.4: Worker3 (WorkerServer 2)
+    # ServiceLogs.1: Reducer1 (ReducerServer 0)
+    # ServiceLogs.5: Reducer2 (ReducerServer 1)
+    tmux send-keys -t "${TMUX_SESSION_NAME}:ServiceLogs.0" "cd '$PROJECT_ROOT_DIR' ; echo 'Starting Master Server (ServiceLogs.0)...'; java -cp '$backend_cp' master.MasterServer" C-m
+    tmux send-keys -t "${TMUX_SESSION_NAME}:ServiceLogs.3" "cd '$PROJECT_ROOT_DIR' ; echo 'Starting Worker 0 (ServiceLogs.3)...'; java -cp '$backend_cp' worker.WorkerServer 0" C-m
+    tmux send-keys -t "${TMUX_SESSION_NAME}:ServiceLogs.2" "cd '$PROJECT_ROOT_DIR' ; echo 'Starting Worker 1 (ServiceLogs.2)...'; java -cp '$backend_cp' worker.WorkerServer 1" C-m
+    tmux send-keys -t "${TMUX_SESSION_NAME}:ServiceLogs.4" "cd '$PROJECT_ROOT_DIR' ; echo 'Starting Worker 2 (ServiceLogs.4)...'; java -cp '$backend_cp' worker.WorkerServer 2" C-m
+    tmux send-keys -t "${TMUX_SESSION_NAME}:ServiceLogs.1" "cd '$PROJECT_ROOT_DIR' ; echo 'Starting Reducer 0 (ServiceLogs.1)...'; java -cp '$backend_cp' reducer.ReducerServer 0" C-m
+    tmux send-keys -t "${TMUX_SESSION_NAME}:ServiceLogs.5" "cd '$PROJECT_ROOT_DIR' ; echo 'Starting Reducer 1 (ServiceLogs.5)...'; java -cp '$backend_cp' reducer.ReducerServer 1" C-m
+
+    tmux select-layout -t "${TMUX_SESSION_NAME}:ServiceLogs" tiled 
+
+    # Wait a bit for services to start
+    sleep 5 # Keep sleep as it was in original local setup and docker setup has wait_for_services
+    
+    # Start clients in the "Clients" window
     tmux send-keys -t "${TMUX_SESSION_NAME}:Clients.0" "cd '$PROJECT_ROOT_DIR' ; echo 'Dummy Client (Clients.0)...'; java -cp '$dummy_client_cp' DummyClient" C-m
     tmux send-keys -t "${TMUX_SESSION_NAME}:Clients.1" "cd '$PROJECT_ROOT_DIR' ; echo 'Manager Console (Clients.1)...'; java -cp '$manager_console_cp' ManagerConsole" C-m
 
-    tmux select-window -t "${TMUX_SESSION_NAME}:Services"
-    tmux select-pane -t "${TMUX_SESSION_NAME}:Services.0"
+    # Select the "Clients" window and first pane by default, like docker setup
+    tmux select-window -t "${TMUX_SESSION_NAME}:Clients"
+    tmux select-pane -t "${TMUX_SESSION_NAME}:Clients.0"
 }
 
 function start_services() {
@@ -483,20 +498,55 @@ function stop_local_services_and_tmux() {
 
 function stop_local_services_only() {
     # Kill Java processes for our services
-    local pids
-    pids=$(pgrep -f "master.MasterServer\|worker.WorkerServer\|reducer.ReducerServer" 2>/dev/null || true)
-    if [ -n "$pids" ]; then
-        echo -e "${YELLOW}Stopping local Java services...${NC}"
-        echo "$pids" | xargs kill -TERM 2>/dev/null || true
+    echo -e "${BLUE}Attempting to find local Java services based on command line patterns...${NC}"
+    echo "DEBUG stop_local_services_only: Entered function."
+    if ! command -v pgrep &> /dev/null; then
+        echo -e "${RED}FATAL: 'pgrep' command not found. This script requires 'pgrep'. Please install it and ensure it's in your PATH.${NC}"
+        return 1
+    fi
+    echo "DEBUG stop_local_services_only: 'pgrep' command confirmed."
+
+    local pids_master pids_worker pids_reducer
+    echo "DEBUG stop_local_services_only: Declared PID variables."
+
+    pids_master=$(pgrep -f "master\\.MasterServer" 2>/dev/null || true)
+    echo "DEBUG stop_local_services_only: pgrep master. Raw PIDs: [$pids_master]"
+
+    pids_worker=$(pgrep -f "worker\\.WorkerServer" 2>/dev/null || true)
+    echo "DEBUG stop_local_services_only: pgrep worker. Raw PIDs: [$pids_worker]"
+
+    pids_reducer=$(pgrep -f "reducer\\.ReducerServer" 2>/dev/null || true)
+    echo "DEBUG stop_local_services_only: pgrep reducer. Raw PIDs: [$pids_reducer]"
+
+    local combined_pids_str="$pids_master $pids_worker $pids_reducer"
+    # `pgrep` might output PIDs separated by newlines or spaces.
+    # Convert newlines to spaces, then use xargs to trim and normalize spacing.
+    # The result will be a space-separated list of PIDs, or an empty string.
+    local pids_found=$(echo "$combined_pids_str" | tr '\n' ' ' | xargs)
+    echo "DEBUG stop_local_services_only: Combined and processed PIDs for 'if' check: [$pids_found]"
+
+    if [ -n "$pids_found" ]; then
+        echo -e "${YELLOW}Found running local Java services. PIDs: $pids_found${NC}"
+        echo -e "${YELLOW}Sending TERM signal...${NC}"
+        echo "$pids_found" | xargs kill -TERM 2>/dev/null || true
+        
+        echo -e "${BLUE}Waiting for graceful shutdown (2 seconds)...${NC}"
         sleep 2
-        # Force kill if still running
-        pids=$(pgrep -f "master.MasterServer\|worker.WorkerServer\|reducer.ReducerServer" 2>/dev/null || true)
-        if [ -n "$pids" ]; then
-            echo "$pids" | xargs kill -KILL 2>/dev/null || true
+        
+        # Re-check which PIDs are still running by trying to find them again
+        pids_master=$(pgrep -f "master\\.MasterServer" 2>/dev/null || true)
+        pids_worker=$(pgrep -f "worker\\.WorkerServer" 2>/dev/null || true)
+        pids_reducer=$(pgrep -f "reducer\\.ReducerServer" 2>/dev/null || true)
+        local remaining_combined_pids_str="$pids_master $pids_worker $pids_reducer"
+        local remaining_pids=$(echo "$remaining_combined_pids_str" | tr '\n' ' ' | xargs)
+
+        if [ -n "$remaining_pids" ]; then
+            echo -e "${YELLOW}Some services did not stop. Force killing remaining PIDs: $remaining_pids${NC}"
+            echo "$remaining_pids" | xargs kill -KILL 2>/dev/null || true
         fi
-        echo -e "${GREEN}Local services stopped${NC}"
+        echo -e "${GREEN}Local services stop process completed.${NC}"
     else
-        echo -e "${GREEN}No local services were running${NC}"
+        echo -e "${GREEN}No local Java services matching expected patterns (master.MasterServer, worker.WorkerServer, reducer.ReducerServer) were found running.${NC}"
     fi
 }
 

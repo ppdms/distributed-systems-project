@@ -1,47 +1,48 @@
 package com.fooddelivery.activities;
 
-import android.content.Intent;
 import android.os.Bundle;
-import android.view.View;
-import android.widget.AdapterView;
 import android.widget.ListView;
+import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
+
 import com.fooddelivery.R;
 import com.fooddelivery.adapters.StoreAdapter;
-import com.fooddelivery.models.Store;
-import com.fooddelivery.network.TcpClient;
-import java.util.List;
+import com.fooddelivery.network.ApiClient;
 
 public class StoreListActivity extends AppCompatActivity {
-
-    private ListView storeListView;
+    private ListView listViewStores;
     private StoreAdapter storeAdapter;
-    private List<Store> storeList;
+    private ApiClient apiClient;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_store_list);
 
-        storeListView = findViewById(R.id.storeListView);
-        fetchStores();
+        listViewStores = findViewById(R.id.list_view_stores);
+        apiClient = ApiClient.getInstance();
 
-        storeListView.setOnItemClickListener(new AdapterView.OnItemClickListener() {
-            @Override
-            public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
-                Store selectedStore = storeList.get(position);
-                Intent intent = new Intent(StoreListActivity.this, CartActivity.class);
-                intent.putExtra("store", selectedStore);
-                startActivity(intent);
-            }
-        });
+        loadStores();
     }
 
-    private void fetchStores() {
-        TcpClient tcpClient = new TcpClient();
-        // Assume this method fetches the list of stores from the server
-        storeList = tcpClient.getStores();
-        storeAdapter = new StoreAdapter(this, storeList);
-        storeListView.setAdapter(storeAdapter);
+    /**
+     * Loads the list of stores from the API and sets up the adapter for the ListView.
+     */
+    private void loadStores() {
+        apiClient.getAllStores().thenAccept(stores -> {
+            runOnUiThread(() -> {
+                if (stores != null) {
+                    storeAdapter = new StoreAdapter(this, stores);
+                    listViewStores.setAdapter(storeAdapter);
+
+                    storeAdapter.setOnStoreClickListener(store -> {
+                        Toast.makeText(this, "Store: " + store.get("storeName"), Toast.LENGTH_SHORT).show();
+                        // You can add navigation to store details here
+                    });
+                } else {
+                    Toast.makeText(this, "Failed to load stores", Toast.LENGTH_SHORT).show();
+                }
+            });
+        });
     }
 }

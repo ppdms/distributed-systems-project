@@ -12,17 +12,18 @@ import models.Order;
 import models.Order.OrderItem;
 import protocol.Request;
 import protocol.Response;
+import enums.PriceCategory;
 
 public class DummyClient {
 
     private static final String SERVER_ADDRESS = "localhost";
     private static final int SERVER_PORT = 8080;
-    
+
     private static ObjectOutputStream out;
     private static ObjectInputStream in;
 
     public static void main(String[] args) {
-        // keep trying to connect until successful
+        // Keep trying to connect until successful
         Socket socket = null;
         while (socket == null) {
             try {
@@ -53,7 +54,8 @@ public class DummyClient {
                 System.out.println(" 3. List all stores");
                 System.out.println(" 4. Exit");
                 System.out.print("> ");
-                
+
+                // Read user choice and handle accordingly
                 String choice = scanner.nextLine().trim();
                 if ("4".equals(choice)) break;
 
@@ -85,7 +87,7 @@ public class DummyClient {
             // Get all stores
             out.writeObject(new Request("QUERY_OPERATION", "GET_ALL_STORES"));
             Response response = (Response) in.readObject();
-            
+
             if (!"OK".equals(response.getStatus())) {
                 System.out.println("Failed to retrieve stores: " + response.getMessage());
                 return null;
@@ -148,23 +150,23 @@ public class DummyClient {
      */
     private static List<OrderItem> selectProducts(Scanner scanner, String storeName, List<Map<String, Object>> products) {
         List<OrderItem> items = new ArrayList<>();
-        
+
         while (true) {
             System.out.println("\nSelect input method for product:");
             System.out.println(" 1. Choose from available products");
             System.out.println(" 2. Enter product name manually");
             System.out.println(" 3. Finish order");
             System.out.print("> ");
-            
+
             String choice = scanner.nextLine().trim();
-            
+
             if ("3".equals(choice)) {
                 break;
             }
-            
+
             String productName = null;
             Map<String, Object> selectedProduct = null;
-            
+
             if ("1".equals(choice)) {
                 // Interactive product selection
                 System.out.println("\nAvailable products in " + storeName + ":");
@@ -178,12 +180,12 @@ public class DummyClient {
                 }
                 System.out.println("  0. Cancel");
                 System.out.print("Select a product by number: ");
-                
+
                 String input = scanner.nextLine().trim();
                 if (input.isEmpty() || "0".equals(input)) {
                     continue;
                 }
-                
+
                 try {
                     int productChoice = Integer.parseInt(input);
                     if (productChoice < 1 || productChoice > products.size()) {
@@ -203,7 +205,7 @@ public class DummyClient {
                 if (productName.isEmpty()) {
                     continue;
                 }
-                
+
                 final String finalProductName = productName;
                 selectedProduct = products.stream()
                     .filter(m -> finalProductName.equals(m.get("productName")))
@@ -216,20 +218,20 @@ public class DummyClient {
                 System.out.println("Invalid selection.");
                 continue;
             }
-            
+
             // Get quantity
             int availableAmount = ((Number) selectedProduct.get("availableAmount")).intValue();
             double price = ((Number) selectedProduct.get("price")).doubleValue();
-            
+
             System.out.printf("Selected: %s (Available: %d, Price: $%.2f)%n", 
                 productName, availableAmount, price);
             System.out.print("Enter quantity: ");
-            
+
             String qtyStr = scanner.nextLine().trim();
             if (qtyStr.isEmpty()) {
                 continue;
             }
-            
+
             int quantity;
             try {
                 quantity = Integer.parseInt(qtyStr);
@@ -245,12 +247,12 @@ public class DummyClient {
                 System.out.println("Invalid quantity. Please enter a valid number.");
                 continue;
             }
-            
+
             items.add(new OrderItem(productName, quantity, price));
             System.out.printf("Added %d x %s to order (Subtotal: $%.2f)%n", 
                 quantity, productName, quantity * price);
         }
-        
+
         return items;
     }
 
@@ -259,7 +261,7 @@ public class DummyClient {
      */
     private static Map<String, Object> buildFilterCriteria(Scanner scanner) {
         Map<String, Object> criteria = new HashMap<>();
-        
+
         while (true) {
             System.out.println("\nSelect filter to add:");
             System.out.println(" 1. Food Category");
@@ -273,13 +275,14 @@ public class DummyClient {
             System.out.println(" 9. Show current filters");
             System.out.println(" 0. Finish and apply filters");
             System.out.print("> ");
-            
+
             String choice = scanner.nextLine().trim();
-            
+
+            // Validate choice and call appropriate method
             if ("0".equals(choice)) {
                 break;
             }
-            
+
             switch (choice) {
                 case "1":
                     addFoodCategoryFilter(scanner, criteria);
@@ -312,10 +315,13 @@ public class DummyClient {
                     System.out.println("Invalid selection. Please try again.");
             }
         }
-        
+
         return criteria;
     }
-    
+
+    /**
+     * Add a food category filter based on user selection.
+     */
     private static void addFoodCategoryFilter(Scanner scanner, Map<String, Object> criteria) {
         System.out.println("\nCommon food categories:");
         System.out.println(" 1. pizzeria");
@@ -327,10 +333,11 @@ public class DummyClient {
         System.out.println(" 7. japanese");
         System.out.println(" 8. Custom category");
         System.out.print("Select category or enter custom: ");
-        
+
         String choice = scanner.nextLine().trim();
         String category = null;
-        
+
+        // Map user input to food category
         switch (choice) {
             case "1": category = "pizzeria"; break;
             case "2": category = "chinese"; break;
@@ -347,13 +354,16 @@ public class DummyClient {
                 // Treat as custom input
                 category = choice;
         }
-        
+
         if (!category.isEmpty()) {
             criteria.put("foodCategory", category);
             System.out.println("Added filter: Food Category = " + category);
         }
     }
-    
+
+    /**
+     * Add a minimum stars rating filter based on user input.
+     */
     private static void addMinStarsFilter(Scanner scanner, Map<String, Object> criteria) {
         System.out.print("Enter minimum stars rating (0.0 - 5.0): ");
         String input = scanner.nextLine().trim();
@@ -371,7 +381,10 @@ public class DummyClient {
             }
         }
     }
-    
+
+    /**
+     * Add a maximum stars rating filter based on user input.
+     */
     private static void addMaxStarsFilter(Scanner scanner, Map<String, Object> criteria) {
         System.out.print("Enter maximum stars rating (0.0 - 5.0): ");
         String input = scanner.nextLine().trim();
@@ -389,30 +402,37 @@ public class DummyClient {
             }
         }
     }
-    
+
+    /**
+     * Add a price category filter based on user selection.
+     */
     private static void addPriceCategoryFilter(Scanner scanner, Map<String, Object> criteria) {
         System.out.println("\nPrice categories:");
         System.out.println(" 1. $ (Budget - up to $5 average)");
         System.out.println(" 2. $$ (Moderate - $5-15 average)");
         System.out.println(" 3. $$$ (Expensive - $15+ average)");
         System.out.print("Select price category: ");
-        
+
         String choice = scanner.nextLine().trim();
-        String priceCategory = null;
-        
+        PriceCategory priceCategory;
+
+        // Map user input to PriceCategory enum
         switch (choice) {
-            case "1": priceCategory = "$"; break;
-            case "2": priceCategory = "$$"; break;
-            case "3": priceCategory = "$$$"; break;
+            case "1": priceCategory = PriceCategory.$; break;
+            case "2": priceCategory = PriceCategory.$$; break;
+            case "3": priceCategory = PriceCategory.$$$; break;
             default:
                 System.out.println("Invalid selection.");
                 return;
         }
-        
-        criteria.put("priceCategory", priceCategory);
-        System.out.println("Added filter: Price Category = " + priceCategory);
+
+        criteria.put("priceCategory", priceCategory.toString());
+        System.out.println("Added filter: Price Category = " + priceCategory.toString());
     }
-    
+
+    /**
+     * Add a minimum votes filter based on user input.
+     */
     private static void addMinVotesFilter(Scanner scanner, Map<String, Object> criteria) {
         System.out.print("Enter minimum number of votes: ");
         String input = scanner.nextLine().trim();
@@ -430,13 +450,16 @@ public class DummyClient {
             }
         }
     }
-    
+
+    /**
+     * Add latitude and longitude range filters based on user input.
+     */
     private static void addLatitudeRangeFilter(Scanner scanner, Map<String, Object> criteria) {
         System.out.print("Enter minimum latitude: ");
         String minInput = scanner.nextLine().trim();
         System.out.print("Enter maximum latitude: ");
         String maxInput = scanner.nextLine().trim();
-        
+
         if (!minInput.isEmpty() && !maxInput.isEmpty()) {
             try {
                 double minLat = Double.parseDouble(minInput);
@@ -453,13 +476,16 @@ public class DummyClient {
             }
         }
     }
-    
+
+    /**
+     * Add longitude range filters based on user input.
+     */
     private static void addLongitudeRangeFilter(Scanner scanner, Map<String, Object> criteria) {
         System.out.print("Enter minimum longitude: ");
         String minInput = scanner.nextLine().trim();
         System.out.print("Enter maximum longitude: ");
         String maxInput = scanner.nextLine().trim();
-        
+
         if (!minInput.isEmpty() && !maxInput.isEmpty()) {
             try {
                 double minLon = Double.parseDouble(minInput);
@@ -476,7 +502,10 @@ public class DummyClient {
             }
         }
     }
-    
+
+    /**
+     * Add a manual filter based on user input in key=value format.
+     */
     private static void addManualFilter(Scanner scanner, Map<String, Object> criteria) {
         System.out.print("Enter filter (key=value): ");
         String line = scanner.nextLine().trim();
@@ -492,7 +521,10 @@ public class DummyClient {
             }
         }
     }
-    
+
+    /**
+     * Show currently set filters.
+     */
     private static void showCurrentFilters(Map<String, Object> criteria) {
         if (criteria.isEmpty()) {
             System.out.println("\nNo filters currently set.");
@@ -510,22 +542,22 @@ public class DummyClient {
         try {
             // Build filter criteria interactively
             Map<String, Object> criteria = buildFilterCriteria(scanner);
-            
+
             if (criteria.isEmpty()) {
                 System.out.println("No filters specified. Showing all stores.");
             } else {
                 System.out.println("\nApplying filters...");
                 showCurrentFilters(criteria);
             }
-            
+
             // Send filter request
             out.writeObject(new Request("FILTER_STORES", criteria));
             Response filterResp = (Response) in.readObject();
-            
+
             if ("OK".equals(filterResp.getStatus())) {
                 @SuppressWarnings("unchecked")
                 List<Map<String,Object>> stores = (List<Map<String,Object>>) filterResp.getData();
-                
+
                 if (stores.isEmpty()) {
                     System.out.println("\nNo stores match the specified criteria.");
                 } else {
@@ -545,7 +577,7 @@ public class DummyClient {
                 String storeChoice = scanner.nextLine().trim();
                 if (!storeChoice.isBlank()) {
                     String storeName = null;
-                    
+
                     // Check if input is a number (store selection by index)
                     try {
                         int storeIndex = Integer.parseInt(storeChoice);
@@ -559,7 +591,7 @@ public class DummyClient {
                         // Treat as store name
                         storeName = storeChoice;
                     }
-                    
+
                     out.writeObject(new Request("QUERY_OPERATION", "GET_STORE_" + storeName));
                     Response detailResp = (Response) in.readObject();
                     if ("OK".equals(detailResp.getStatus())) {
@@ -610,7 +642,7 @@ public class DummyClient {
             System.out.println(" 2. Enter store name manually");
             System.out.print("> ");
             String storeChoice = scanner.nextLine().trim();
-            
+
             String storeId;
             if ("1".equals(storeChoice)) {
                 storeId = selectStore(scanner, "purchase");
@@ -636,12 +668,12 @@ public class DummyClient {
                 System.out.println("Error fetching store details: " + detailResp.getMessage());
                 return;
             }
-            
+
             @SuppressWarnings("unchecked")
             Map<String,Object> storeMap = (Map<String,Object>) detailResp.getData();
             @SuppressWarnings("unchecked")
             List<Map<String,Object>> products = (List<Map<String,Object>>) storeMap.get("products");
-            
+
             if (products == null || products.isEmpty()) {
                 System.out.println("No products found for store: " + storeId);
                 return;
@@ -656,7 +688,7 @@ public class DummyClient {
             ));
 
             List<OrderItem> items = selectProducts(scanner, storeId, products);
-            
+
             if (items.isEmpty()) {
                 System.out.println("No items added to order.");
                 return;
@@ -672,7 +704,7 @@ public class DummyClient {
                     item.getQuantity(), item.getProductName(), item.getPrice(), subtotal);
             }
             System.out.printf("Total: $%.2f%n", totalAmount);
-            
+
             System.out.print("Confirm order? (y/N): ");
             String confirm = scanner.nextLine().trim().toLowerCase();
             if (!"y".equals(confirm) && !"yes".equals(confirm)) {
@@ -684,16 +716,16 @@ public class DummyClient {
             String orderId = UUID.randomUUID().toString();
             String customerId = "dummyCustomer";
             Order order = new Order(orderId, customerId, storeId, items, totalAmount);
-            
+
             out.writeObject(new Request("ORDER_PROCESSING", order));
             Response purchaseResp = (Response) in.readObject();
-            
+
             System.out.println("Purchase status: " + purchaseResp.getStatus());
             System.out.println("Message: " + purchaseResp.getMessage());
             if ("OK".equals(purchaseResp.getStatus())) {
                 System.out.println("Order ID: " + purchaseResp.getData());
             }
-            
+
         } catch (Exception e) {
             System.out.println("Error processing purchase: " + e.getMessage());
         }
@@ -706,7 +738,7 @@ public class DummyClient {
         try {
             out.writeObject(new Request("QUERY_OPERATION", "GET_ALL_STORES"));
             Response response = (Response) in.readObject();
-            
+
             if (!"OK".equals(response.getStatus())) {
                 System.out.println("Failed to retrieve stores: " + response.getMessage());
                 return;
@@ -727,7 +759,7 @@ public class DummyClient {
                 System.out.printf("  Location: (%.6f, %.6f)%n", store.get("latitude"), store.get("longitude"));
                 System.out.printf("  Category: %s%n", store.get("foodCategory"));
                 System.out.printf("  Rating: %.1f stars (%d votes)%n", store.get("stars"), store.get("noOfVotes"));
-                
+
                 @SuppressWarnings("unchecked")
                 List<Map<String, Object>> products = (List<Map<String, Object>>) store.get("products");
                 if (products != null && !products.isEmpty()) {
@@ -737,14 +769,18 @@ public class DummyClient {
                 }
                 System.out.println();
             }
-            
+
             System.out.printf("Total stores: %d%n", stores.size());
-            
+
         } catch (Exception e) {
             System.out.println("Error listing stores: " + e.getMessage());
         }
     }
 
+    /**
+     * Helper method to parse a value from string to appropriate type.
+     * It tries to parse as Double first, then Long, and defaults to String.
+     */
     private static Object parseValue(String val) {
         try {
             if (val.contains(".")) return Double.parseDouble(val);

@@ -183,4 +183,4 @@ For production deployment, consider:
 - Increasing memory limits based on load
 - Adding persistent volumes for data
 - Implementing proper logging aggregation
-- Setting up monitoring and alerting 
+- Setting up monitoring and alerting

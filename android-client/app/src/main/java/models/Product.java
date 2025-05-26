@@ -1,16 +1,22 @@
-package com.fooddelivery.models;
+package models;
 
-public class Product {
+import java.io.Serializable;
+
+public class Product implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     private String productName;
     private String productType;
     private int availableAmount;
     private double price;
+    private boolean isActive;
 
     public Product(String productName, String productType, int availableAmount, double price) {
         this.productName = productName;
         this.productType = productType;
         this.availableAmount = availableAmount;
         this.price = price;
+        this.isActive = true;
     }
 
     public String getProductName() {
@@ -43,5 +49,13 @@ public class Product {
 
     public void setPrice(double price) {
         this.price = price;
+    }
+
+    public boolean isActive() {
+        return isActive;
+    }
+
+    public void setActive(boolean active) {
+        isActive = active;
     }
 }

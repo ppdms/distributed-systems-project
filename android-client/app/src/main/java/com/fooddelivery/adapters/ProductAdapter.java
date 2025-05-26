@@ -6,18 +6,34 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.TextView;
+import android.widget.Button;
+import android.widget.Toast;
 
-import com.fooddelivery.models.Product;
+import com.fooddelivery.R;
+import com.fooddelivery.utils.CartManager;
 
 import java.util.List;
+import java.util.Map;
 
 public class ProductAdapter extends BaseAdapter {
     private Context context;
-    private List<Product> productList;
+    private List<Map<String, Object>> productList;
+    private OnProductClickListener listener;
 
-    public ProductAdapter(Context context, List<Product> productList) {
+    public interface OnProductClickListener {
+        void onProductClick(Map<String, Object> product);
+    }
+
+    public ProductAdapter(Context context, List<Map<String, Object>> productList) {
         this.context = context;
         this.productList = productList;
+    }
+
+    /**
+     * Sets the listener for product click events.
+     */
+    public void setOnProductClickListener(OnProductClickListener listener) {
+        this.listener = listener;
     }
 
     @Override
@@ -42,12 +58,40 @@ public class ProductAdapter extends BaseAdapter {
             convertView = inflater.inflate(android.R.layout.simple_list_item_2, parent, false);
         }
 
-        TextView productName = convertView.findViewById(android.R.id.text1);
-        TextView productPrice = convertView.findViewById(android.R.id.text2);
+        TextView productName = convertView.findViewById(R.id.tv_product_name);
+        TextView productPrice = convertView.findViewById(R.id.tv_product_price);
+        TextView productAvailable = convertView.findViewById(R.id.tv_product_available);
+        Button btnAddToCart = convertView.findViewById(R.id.btn_add_to_cart);
 
-        Product product = productList.get(position);
-        productName.setText(product.getProductName());
-        productPrice.setText(String.format("$%.2f", product.getPrice()));
+        Map<String, Object> product = productList.get(position);
+
+        productName.setText((String) product.get("productName"));
+        productPrice.setText(String.format("$%.2f", 
+            ((Number) product.get("price")).doubleValue()));
+        productAvailable.setText(String.format("Available: %d", 
+            ((Number) product.get("availableAmount")).intValue()));
+
+        // Handle product item click
+        convertView.setOnClickListener(v -> {
+            if (listener != null) {
+                listener.onProductClick(product);
+            }
+        });
+
+        // Handle add to cart button click
+        btnAddToCart.setOnClickListener(v -> {
+            String prodName = (String) product.get("productName");
+            double price = ((Number) product.get("price")).doubleValue();
+            int available = ((Number) product.get("availableAmount")).intValue();
+
+            if (available > 0) {
+                // Add item to cart with quantity 1
+                CartManager.getInstance().addItem(prodName, price, 1);
+                Toast.makeText(context, prodName + " added to cart!", Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(context, prodName + " is out of stock!", Toast.LENGTH_SHORT).show();
+            }
+        });
 
         return convertView;
     }

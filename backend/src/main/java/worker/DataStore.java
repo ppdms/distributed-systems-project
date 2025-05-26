@@ -342,7 +342,7 @@ public class DataStore {
     public PriceCategory calculatePriceCategory(String storeName) {
         List<Product> storeProducts = products.get(storeName);
         if (storeProducts == null || storeProducts.isEmpty()) {
-            return PriceCategory.$; // Default for stores with no products
+            return PriceCategory.$;  // Default for stores with no products
         }
         
         double sum = 0;
@@ -356,7 +356,7 @@ public class DataStore {
         }
         
         if (count == 0) {
-            return PriceCategory.$; // Default if no active products
+            return PriceCategory.$;  // Default if no active products
         }
         
         double averagePrice = sum / count;
@@ -388,7 +388,7 @@ public class DataStore {
         // Check if product already exists
         for (Product product : storeProducts) {
             if (product.getProductName().equals(productName)) {
-                return false; // Product already exists
+                return false;  // Product already exists
             }
         }
         
@@ -480,6 +480,6 @@ public class DataStore {
             }
         }
         
-        return false; // Product not found
+        return false;  // Product not found
     }
 } 

@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="AutoImportSettings">
+    <option name="autoReloadType" value="NONE" />
+  </component>
+  <component name="ChangeListManager">
+    <list default="true" id="14cf7b55-9063-4b63-a0f9-1124354fbcd2" name="Changes" comment="">
+      <change afterPath="$PROJECT_DIR$/android-client/app/src/main/ic_launcher-playstore.png" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/android-client/app/src/main/res/drawable-v24/ic_launcher_foreground.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/android-client/app/src/main/res/drawable/ic_launcher_background.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/android-client/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/android-client/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/android-client/app/src/main/res/mipmap-hdpi/ic_launcher.webp" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/android-client/app/src/main/res/mipmap-hdpi/ic_launcher_round.webp" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/android-client/app/src/main/res/mipmap-mdpi/ic_launcher.webp" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/android-client/app/src/main/res/mipmap-mdpi/ic_launcher_round.webp" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/android-client/app/src/main/res/mipmap-xhdpi/ic_launcher.webp" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/android-client/app/src/main/res/mipmap-xhdpi/ic_launcher_round.webp" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/android-client/app/src/main/res/mipmap-xxhdpi/ic_launcher.webp" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/android-client/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.webp" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/android-client/app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/android-client/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/android-client/app/build.gradle" beforeDir="false" afterPath="$PROJECT_DIR$/android-client/app/build.gradle" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/android-client/app/src/main/AndroidManifest.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android-client/app/src/main/AndroidManifest.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/android-client/app/src/main/java/com/fooddelivery/activities/CartActivity.java" beforeDir="false" afterPath="$PROJECT_DIR$/android-client/app/src/main/java/com/fooddelivery/activities/CartActivity.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/android-client/app/src/main/java/com/fooddelivery/activities/MainActivity.java" beforeDir="false" afterPath="$PROJECT_DIR$/android-client/app/src/main/java/com/fooddelivery/activities/MainActivity.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/android-client/app/src/main/java/com/fooddelivery/activities/StoreListActivity.java" beforeDir="false" afterPath="$PROJECT_DIR$/android-client/app/src/main/java/com/fooddelivery/activities/StoreListActivity.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/android-client/app/src/main/java/com/fooddelivery/adapters/ProductAdapter.java" beforeDir="false" afterPath="$PROJECT_DIR$/android-client/app/src/main/java/com/fooddelivery/adapters/ProductAdapter.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/android-client/app/src/main/java/com/fooddelivery/adapters/StoreAdapter.java" beforeDir="false" afterPath="$PROJECT_DIR$/android-client/app/src/main/java/com/fooddelivery/adapters/StoreAdapter.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/android-client/app/src/main/java/com/fooddelivery/models/Product.java" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/android-client/app/src/main/java/com/fooddelivery/models/Store.java" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/android-client/app/src/main/java/com/fooddelivery/network/TcpClient.java" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/android-client/app/src/main/res/layout/activity_main.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android-client/app/src/main/res/layout/activity_main.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/android-client/app/src/main/res/layout/activity_store_list.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android-client/app/src/main/res/layout/activity_store_list.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/android-client/app/src/main/res/values/strings.xml" beforeDir="false" afterPath="$PROJECT_DIR$/android-client/app/src/main/res/values/strings.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/android-client/build.gradle" beforeDir="false" afterPath="$PROJECT_DIR$/android-client/build.gradle" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/config-distributed.properties" beforeDir="false" afterPath="$PROJECT_DIR$/backend/config-distributed.properties" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/config-local.properties" beforeDir="false" afterPath="$PROJECT_DIR$/backend/config-local.properties" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/src/main/java/worker/DataStore.java" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/main/java/worker/DataStore.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/docker/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/docker/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/dummy-client/src/main/java/DummyClient.java" beforeDir="false" afterPath="$PROJECT_DIR$/dummy-client/src/main/java/DummyClient.java" afterDir="false" />
+    </list>
+    <option name="SHOW_DIALOG" value="false" />
+    <option name="HIGHLIGHT_CONFLICTS" value="true" />
+    <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
+    <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="ClangdSettings">
+    <option name="formatViaClangd" value="false" />
+  </component>
+  <component name="Git.Settings">
+    <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="ProjectColorInfo">{
+  &quot;associatedIndex&quot;: 2
+}</component>
+  <component name="ProjectId" id="2xcqdDjnIB8PTLcZ43Z3bJzKjx6" />
+  <component name="ProjectViewState">
+    <option name="hideEmptyMiddlePackages" value="true" />
+    <option name="showLibraryContents" value="true" />
+  </component>
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;Gradle./home/thanos/food-delivery-system/android-client/build.gradle.executor&quot;: &quot;Run&quot;,
+    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.cidr.known.project.marker&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.readMode.enableVisualFormatting&quot;: &quot;true&quot;,
+    &quot;cf.first.check.clang-format&quot;: &quot;false&quot;,
+    &quot;cidr.known.project.marker&quot;: &quot;true&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;main&quot;,
+    &quot;kotlin-language-version-configured&quot;: &quot;true&quot;,
+    &quot;last_opened_file_path&quot;: &quot;/home/thanos/food-delivery-system/android-client&quot;,
+    &quot;project.structure.last.edited&quot;: &quot;Modules&quot;,
+    &quot;project.structure.proportion&quot;: &quot;0.0&quot;,
+    &quot;project.structure.side.proportion&quot;: &quot;0.0&quot;,
+    &quot;settings.editor.selected.configurable&quot;: &quot;device.mirroring&quot;
+  }
+}</component>
+  <component name="RunManager">
+    <configuration name="/home/thanos/food-delivery-system/android-client/build.gradle" type="GradleRunConfiguration" factoryName="Gradle" temporary="true">
+      <ExternalSystemSettings>
+        <option name="executionName" />
+        <option name="externalProjectPath" value="$PROJECT_DIR$/android-client/build.gradle" />
+        <option name="externalSystemIdString" value="GRADLE" />
+        <option name="scriptParameters" />
+        <option name="taskDescriptions">
+          <list />
+        </option>
+        <option name="taskNames">
+          <list />
+        </option>
+        <option name="vmOptions" />
+      </ExternalSystemSettings>
+      <ExternalSystemDebugServerProcess>true</ExternalSystemDebugServerProcess>
+      <ExternalSystemReattachDebugProcess>true</ExternalSystemReattachDebugProcess>
+      <DebugAllEnabled>false</DebugAllEnabled>
+      <RunAsTest>false</RunAsTest>
+      <method v="2" />
+    </configuration>
+    <recent_temporary>
+      <list>
+        <item itemvalue="Gradle./home/thanos/food-delivery-system/android-client/build.gradle" />
+      </list>
+    </recent_temporary>
+  </component>
+  <component name="SpellCheckerSettings" RuntimeDictionaries="0" Folders="0" CustomDictionaries="0" DefaultDictionary="application-level" UseSingleDictionary="true" transferred="true" />
+  <component name="TaskManager">
+    <task active="true" id="Default" summary="Default task">
+      <changelist id="14cf7b55-9063-4b63-a0f9-1124354fbcd2" name="Changes" comment="" />
+      <created>1748247795696</created>
+      <option name="number" value="Default" />
+      <option name="presentableId" value="Default" />
+      <updated>1748247795696</updated>
+    </task>
+    <servers />
+  </component>
+</project>

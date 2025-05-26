@@ -1,6 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Food Delivery System</string>
     <string name="welcome_message">Welcome to the Food Delivery App!</string>
+    <string name="view_stores">View Stores</string>
+    <string name="view_cart">View Cart</string>
+    <string name="available_stores">Available Stores</string>
+    <string name="shopping_cart">Shopping Cart</string>
+    <string name="checkout">Checkout</string>
+    <string name="total">Total: $0.00</string>
     <string name="search_hint">Search for stores...</string>
     <string name="filter_label">Filter by:</string>
     <string name="category_label">Category</string>

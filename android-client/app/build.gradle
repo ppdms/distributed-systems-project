@@ -13,7 +13,6 @@ android {
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
-        // Add BuildConfig fields for server configuration
         buildConfigField "String", "SERVER_HOST", "\"${project.findProperty('app.server.host.local')}\""
         buildConfigField "int", "SERVER_PORT", "${project.findProperty('app.server.port')}"
         buildConfigField "int", "CONNECTION_TIMEOUT", "${project.findProperty('app.connection.timeout')}"

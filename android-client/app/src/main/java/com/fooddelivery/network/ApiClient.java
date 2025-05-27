@@ -9,14 +9,14 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-// import android.util.Log;
+import android.util.Log;
 
 import models.Order;
 import protocol.Request;
 import protocol.Response;
 
 public class ApiClient {
-    // private static final String TAG = "ApiClient";
+    private static final String TAG = "ApiClient";
     private static final String SERVER_ADDRESS = BuildConfig.SERVER_HOST;
     private static final int SERVER_PORT = BuildConfig.SERVER_PORT;
     private static final int CONNECTION_TIMEOUT = BuildConfig.CONNECTION_TIMEOUT;
@@ -42,12 +42,10 @@ public class ApiClient {
         return CompletableFuture.supplyAsync(() -> {
             Socket socket = null;
             try {
-                // Log.d(TAG, "Attempting to connect to " + SERVER_ADDRESS + ":" + SERVER_PORT);
-
+                Log.d(TAG, "Attempting to connect to " + SERVER_ADDRESS + ":" + SERVER_PORT);
                 socket = new Socket(SERVER_ADDRESS, SERVER_PORT);
                 socket.setSoTimeout(CONNECTION_TIMEOUT);
-
-                // Log.d(TAG, "Connected successfully, sending request...");
+                Log.d(TAG, "Connected successfully, sending request...");
 
                 try (ObjectOutputStream out = new ObjectOutputStream(socket.getOutputStream());
                     ObjectInputStream in = new ObjectInputStream(socket.getInputStream())) {
@@ -56,16 +54,16 @@ public class ApiClient {
                     out.flush();
 
                     Response response = (Response) in.readObject();
-                    // Log.d(TAG, "Received response: " + response.getStatus());
+                    Log.d(TAG, "Received response: " + response.getStatus());
                     return response;
 
                 } catch (Exception e) {
-                    // Log.e(TAG, "Error processing request: " + e.getMessage(), e);
+                    Log.e(TAG, "Error processing request: " + e.getMessage(), e);
                     throw e;
                 }
 
             } catch (Exception e) {
-                // Log.e(TAG, "Network error: " + e.getMessage(), e);
+                Log.e(TAG, "Network error: " + e.getMessage(), e);
                 e.printStackTrace();
                 return new Response("ERROR", "Network error: " + e.getMessage(), null);
             } finally {
@@ -73,7 +71,7 @@ public class ApiClient {
                     try {
                         socket.close();
                     } catch (Exception e) {
-                        // Log.w(TAG, "Error closing socket", e);
+                        Log.w(TAG, "Error closing socket", e);
                         e.printStackTrace();
                     }
                 }

@@ -115,7 +115,7 @@ public class FilterStoresActivity extends AppCompatActivity {
 
         // Handle price category from spinner
         int selectedPosition = spinnerPriceCategory.getSelectedItemPosition();
-        if (selectedPosition > 0) { // 0 is "Select Price Category"
+        if (selectedPosition > 0) {  // 0 is "Select Price Category"
             PriceCategory[] categories = {PriceCategory.$, PriceCategory.$$, PriceCategory.$$$};
             criteria.put("priceCategory", categories[selectedPosition - 1].toString());
         }

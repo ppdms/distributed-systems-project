@@ -13,7 +13,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.AppCompat.Light.NoActionBar"
         android:usesCleartextTraffic="true">
-        
+
         <activity
             android:name=".activities.MainActivity"
             android:exported="true">
@@ -22,12 +22,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        
+
         <activity android:name=".activities.StoreListActivity" />
         <activity android:name=".activities.PurchaseActivity" />
         <activity android:name=".activities.FilterStoresActivity" />
         <activity android:name=".activities.CartActivity" />
-        
+
     </application>
 
 </manifest>

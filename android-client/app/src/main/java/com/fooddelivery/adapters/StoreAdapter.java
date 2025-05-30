@@ -6,6 +6,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.TextView;
+import android.util.Log;
 
 import com.fooddelivery.R;
 import java.util.List;
@@ -61,7 +62,34 @@ public class StoreAdapter extends BaseAdapter {
         Map<String, Object> store = storeList.get(position);
         storeName.setText((String) store.get("storeName"));
         storeCategory.setText((String) store.get("foodCategory"));
-        storeRating.setText(String.format("%.1f stars", (Double) store.get("stars")));
+
+        Object starsObj = store.get("stars");
+        if (starsObj != null) {
+            try {
+                double stars;
+                if (starsObj instanceof Number) {
+                    stars = ((Number) starsObj).doubleValue();
+                } else if (starsObj instanceof String) {
+                    stars = Double.parseDouble((String) starsObj);
+                } else {
+                    stars = 0.0;
+                }
+
+                Object votesObj = store.get("noOfVotes");
+                if (votesObj != null && votesObj instanceof Number) {
+                    int votes = ((Number) votesObj).intValue();
+                    storeRating.setText(String.format("%.1f stars (%d votes)", stars, votes));
+                } else {
+                    storeRating.setText(String.format("%.1f stars", stars));
+                }
+
+            } catch (Exception e) {
+                Log.w("StoreAdapter", "Error parsing stars rating: " + e.getMessage());
+                storeRating.setText("No rating");
+            }
+        } else {
+            storeRating.setText("No rating");
+        }
 
         convertView.setOnClickListener(v -> {
             if (listener != null) {

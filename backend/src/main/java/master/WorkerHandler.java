@@ -31,17 +31,17 @@ import utils.SalesCalculator;
  */
 public class WorkerHandler {
     private static final Logger logger = Logger.getLogger(WorkerHandler.class.getName());
-    
+
     private final ConfigManager config;
     private final ConnectionPool connectionPool;
     private final ReducerHandler reducerHandler;
     private final ExecutorService executor;
     private final int workerCount;
     private volatile boolean shutdown = false;
-    
+
     private final ReplicaManager replicaManager;
     private final ReplicationCoordinator replicationCoordinator;
-    
+
     public WorkerHandler(ConnectionPool connectionPool) {
         this.config = ConfigManager.getInstance();
         this.connectionPool = connectionPool;
@@ -51,7 +51,7 @@ public class WorkerHandler {
         this.replicaManager = null;
         this.replicationCoordinator = null;
     }
-    
+
     public WorkerHandler(ConnectionPool connectionPool, ReplicaManager replicaManager, ReplicationCoordinator replicationCoordinator) {
         this.config = ConfigManager.getInstance();
         this.connectionPool = connectionPool;
@@ -61,7 +61,7 @@ public class WorkerHandler {
         this.replicaManager = replicaManager;
         this.replicationCoordinator = replicationCoordinator;
     }
-    
+
     /**
      * Process a request by routing it to an appropriate worker.
      */
@@ -69,13 +69,13 @@ public class WorkerHandler {
         if (shutdown) {
             return new Response("ERROR", "Worker handler is shutting down", null);
         }
-        
+
         if (!(request instanceof Request)) {
             return new Response("ERROR", "Invalid request format", null);
         }
-        
+
         Request req = (Request) request;
-        
+
         // Use active replication for write operations if replication is enabled
         if (replicaManager != null && replicationCoordinator != null) {
             return processRequestWithReplication(req);
@@ -84,17 +84,17 @@ public class WorkerHandler {
             return processRequestSingleWorker(req);
         }
     }
-    
+
     /**
      * Process request with active replication for write operations.
      */
     private Object processRequestWithReplication(Request req) {
         RequestType type = RequestType.fromString(req.getRequestType());
-        
+
         if (type == null) {
             return new Response("ERROR", "Unknown request type: " + req.getRequestType(), null);
         }
-        
+
         switch (type) {
             case STORE_OPERATION:
                 return handleStoreOperationWithReplication(req);
@@ -107,7 +107,7 @@ public class WorkerHandler {
                 return processRequestSingleWorker(req);
         }
     }
-    
+
     /**
      * Handle store operation with replication.
      */
@@ -118,37 +118,37 @@ public class WorkerHandler {
             String operation = (String) data.get("operation");
             String storeName = (String) data.get("storeName");
             String storeData = (String) data.get("storeData");
-            
+
             if (storeName == null) {
                 return new Response("ERROR", "Store name is required", null);
             }
-            
+
             // For ADD operations, assign replicas first
             if ("ADD".equals(operation)) {
                 replicaManager.assignReplicas(storeName);
             }
-            
+
             // For DELETE operations, use broadcast (existing behavior)
             if ("DELETE".equals(operation)) {
                 replicaManager.removeStore(storeName);
                 return handleAggregateQuery(req);
             }
-            
+
             // Replicate to all replicas
             boolean success = replicationCoordinator.replicateStoreOperation(operation, storeName, storeData);
-            
+
             if (success) {
                 return new Response("OK", "Store operation replicated successfully", null);
             } else {
                 return new Response("ERROR", "Failed to replicate store operation", null);
             }
-            
+
         } catch (Exception e) {
             logger.log(Level.SEVERE, "Error handling store operation with replication", e);
             return new Response("ERROR", "Failed to process store operation: " + e.getMessage(), null);
         }
     }
-    
+
     /**
      * Handle product operation with replication.
      */
@@ -159,29 +159,29 @@ public class WorkerHandler {
             String operation = (String) data.get("operation");
             String storeName = (String) data.get("storeName");
             String productData = (String) data.get("productData");
-            
+
             if (storeName == null) {
                 return new Response("ERROR", "Store name is required", null);
             }
-            
+
             // Ensure store has replicas assigned
             replicaManager.assignReplicas(storeName);
-            
+
             // Replicate to all replicas
             boolean success = replicationCoordinator.replicateProductOperation(operation, storeName, productData);
-            
+
             if (success) {
                 return new Response("OK", "Product operation replicated successfully", null);
             } else {
                 return new Response("ERROR", "Failed to replicate product operation", null);
             }
-            
+
         } catch (Exception e) {
             logger.log(Level.SEVERE, "Error handling product operation with replication", e);
             return new Response("ERROR", "Failed to process product operation: " + e.getMessage(), null);
         }
     }
-    
+
     /**
      * Handle order processing with replication.
      */
@@ -189,29 +189,29 @@ public class WorkerHandler {
         try {
             // Extract store name from order data
             String storeName = extractStoreNameFromOrder(req.getData());
-            
+
             if (storeName == null) {
                 return new Response("ERROR", "Store name is required for order processing", null);
             }
-            
+
             // Ensure store has replicas assigned
             replicaManager.assignReplicas(storeName);
-            
+
             // Replicate to all replicas
             boolean success = replicationCoordinator.replicateOrderProcessing(storeName, req.getData().toString());
-            
+
             if (success) {
                 return new Response("OK", "Order processing replicated successfully", null);
             } else {
                 return new Response("ERROR", "Failed to replicate order processing", null);
             }
-            
+
         } catch (Exception e) {
             logger.log(Level.SEVERE, "Error handling order processing with replication", e);
             return new Response("ERROR", "Failed to process order: " + e.getMessage(), null);
         }
     }
-    
+
     /**
      * Extract store name from order data.
      */
@@ -222,7 +222,7 @@ public class WorkerHandler {
         // Handle other order data formats if needed
         return null;
     }
-    
+
     /**
      * Process request with single worker (original behavior).
      */
@@ -252,10 +252,10 @@ public class WorkerHandler {
                 }
             }
         }
-        
+
         // Fallback to original consistent hashing
         int workerId = selectWorker(req);
-        
+
         try {
             return sendToWorker(workerId, req);
         } catch (Exception e) {
@@ -273,16 +273,16 @@ public class WorkerHandler {
             return new Response("ERROR", "All workers failed: " + e.getMessage(), null);
         }
     }
-    
+
     /**
      * Extract store name from request for routing.
      */
     private String extractStoreNameFromRequest(Request req) {
         RequestType type = RequestType.fromString(req.getRequestType());
         Object data = req.getData();
-        
+
         if (type == null) return null;
-        
+
         switch (type) {
             case STORE_OPERATION:
             case PRODUCT_OPERATION:
@@ -312,36 +312,36 @@ public class WorkerHandler {
                 }
                 break;
         }
-        
+
         return null;
     }
-    
+
     /**
      * Send request to specific worker.
      */
     private Object sendToWorker(int workerId, Object request) throws Exception {
         String host = config.getWorkerHost(workerId);
         int port = config.getWorkerPort(workerId);
-        
+
         try (PooledConnection conn = connectionPool.getConnection(host, port)) {
             return conn.sendRequest(request);
         }
     }
-    
+
     /**
      * Select worker based on request type and data.
      */
     private int selectWorker(Request request) {
         if (workerCount == 0) return 0;
-        
+
         RequestType type = RequestType.fromString(request.getRequestType());
         Object data = request.getData();
-        
+
         // Use consistent hashing for data affinity
         String key = extractKey(type, data);
         return Math.abs(key.hashCode() % workerCount);
     }
-    
+
     /**
      * Extract key for consistent hashing.
      */
@@ -392,10 +392,10 @@ public class WorkerHandler {
                 }
                 break;
         }
-        
+
         return type.toString();
     }
-    
+
     /**
      * Handle filter stores request using MapReduce.
      */
@@ -404,16 +404,16 @@ public class WorkerHandler {
         if (!(request.getData() instanceof Map)) {
             return new Response("ERROR", "Invalid filter criteria", null);
         }
-        
+
         Map<String, Object> criteria = (Map<String, Object>) request.getData();
-        
+
         try {
             // Execute distributed MapReduce
             Mapper mapper = new StoreFilterMapper(criteria);
             Reducer reducer = new StoreFilterReducer();
-            
+
             Map<String, List<String>> result = executeDistributedMapReduce(mapper, reducer);
-            
+
             // Convert results to list of stores
             List<Map<String, Object>> stores = new ArrayList<>();
             if (result.containsKey("filtered_stores")) {
@@ -421,20 +421,20 @@ public class WorkerHandler {
                     stores.add(parseStoreJson(storeJson));
                 }
             }
-            
+
             return new Response("OK", "Filtered stores retrieved", stores);
         } catch (Exception e) {
             logger.log(Level.SEVERE, "Error executing filter stores", e);
             return new Response("ERROR", "Failed to filter stores: " + e.getMessage(), null);
         }
     }
-    
+
     /**
      * Handle aggregate query by broadcasting to all workers.
      */
     public Response handleAggregateQuery(Request request) {
         List<Future<Response>> futures = new ArrayList<>();
-        
+
         // Send to all workers in parallel
         for (int i = 0; i < workerCount; i++) {
             final int workerId = i;
@@ -452,14 +452,14 @@ public class WorkerHandler {
             });
             futures.add(future);
         }
-        
+
         // Collect and aggregate results
         Object aggregatedResult = null;
         int successCount = 0;
-        
+
         // Check if this is a GET_ALL_STORES query
         boolean isGetAllStores = request.getData() instanceof String && "GET_ALL_STORES".equals(request.getData());
-        
+
         // Check if this is a DELETE store operation
         boolean isDeleteStore = false;
         if (request.getData() instanceof Map) {
@@ -467,10 +467,10 @@ public class WorkerHandler {
             Map<String, Object> data = (Map<String, Object>) request.getData();
             isDeleteStore = "DELETE".equals(data.get("operation"));
         }
-        
+
         // Check if this is a PRODUCT_SALES_ANALYSIS request
         boolean isProductSalesAnalysis = "PRODUCT_SALES_ANALYSIS".equals(request.getRequestType());
-        
+
         if (isGetAllStores) {
             // For GET_ALL_STORES, aggregate lists of stores
             List<Map<String, Object>> allStores = new ArrayList<>();
@@ -522,11 +522,11 @@ public class WorkerHandler {
             }
             aggregatedResult = aggregated;
         }
-        
+
         if (successCount == 0) {
             return new Response("ERROR", "All workers failed", null);
         }
-        
+
         String message;
         if (isGetAllStores) {
             message = "Stores retrieved";
@@ -539,21 +539,21 @@ public class WorkerHandler {
         }
         return new Response("OK", message, aggregatedResult);
     }
-    
+
     /**
      * Execute distributed MapReduce job.
      */
     private Map<String, List<String>> executeDistributedMapReduce(Mapper mapper, Reducer reducer) throws Exception {
         // Map phase - send to all workers
         List<Future<Map<String, List<String>>>> mapFutures = new ArrayList<>();
-        
+
         for (int i = 0; i < workerCount; i++) {
             final int workerId = i;
             Future<Map<String, List<String>>> future = executor.submit(() -> {
                 try {
                     MapTask task = new MapTask("map-" + System.nanoTime() + "-w" + workerId, new HashMap<>(), mapper);
                     Request mapRequest = new Request(RequestType.MAP_TASK.getValue(), task);
-                    
+
                     Object result = sendToWorker(workerId, mapRequest);
                     if (result instanceof Response) {
                         Response resp = (Response) result;
@@ -569,7 +569,7 @@ public class WorkerHandler {
             });
             mapFutures.add(future);
         }
-        
+
         // Collect map results
         Map<String, List<String>> allMapOutputs = new HashMap<>();
         for (Future<Map<String, List<String>>> future : mapFutures) {
@@ -582,11 +582,11 @@ public class WorkerHandler {
                 throw new RuntimeException("Failed to collect map results", e);
             }
         }
-        
+
         // Reduce phase - send to reducer
         return reducerHandler.executeReduceTask("reduce-" + System.nanoTime(), allMapOutputs, reducer);
     }
-    
+
     /**
      * Aggregate data from multiple workers.
      */
@@ -602,7 +602,7 @@ public class WorkerHandler {
             }
         });
     }
-    
+
     /**
      * Aggregate sales data from multiple workers for PRODUCT_SALES_ANALYSIS.
      */
@@ -610,23 +610,23 @@ public class WorkerHandler {
     private Map<String, Object> aggregateSalesData(List<Future<Response>> futures) {
         Map<String, Double> categorySales = new HashMap<>();
         Map<String, Integer> categoryQuantities = new HashMap<>();
-        
+
         for (Future<Response> future : futures) {
             try {
                 Response resp = future.get(config.getConnectionTimeout(), TimeUnit.MILLISECONDS);
                 if ("OK".equals(resp.getStatus()) && resp.getData() instanceof Map) {
                     Map<String, Object> workerData = (Map<String, Object>) resp.getData();
-                    
+
                     // Extract salesByCategory list from this worker
                     List<Map<String, Object>> salesByCategory = 
                         (List<Map<String, Object>>) workerData.get("salesByCategory");
-                    
+
                     if (salesByCategory != null) {
                         for (Map<String, Object> categoryData : salesByCategory) {
                             String productCategory = (String) categoryData.get("productCategory");
                             Double totalSales = ((Number) categoryData.get("totalSales")).doubleValue();
                             Integer quantitySold = ((Number) categoryData.get("quantitySold")).intValue();
-                            
+
                             // Aggregate by category
                             categorySales.put(productCategory, 
                                 categorySales.getOrDefault(productCategory, 0.0) + totalSales);
@@ -639,10 +639,10 @@ public class WorkerHandler {
                 logger.log(Level.WARNING, "Failed to aggregate sales data from worker", e);
             }
         }
-        
+
         // Create aggregated result
         Map<String, Object> aggregatedResult = new HashMap<>();
-        
+
         // Convert aggregated data back to the expected format
         List<Map<String, Object>> categoryDetails = new ArrayList<>();
         for (String productCategory : categorySales.keySet()) {
@@ -652,14 +652,14 @@ public class WorkerHandler {
             categoryDetail.put("quantitySold", categoryQuantities.get(productCategory));
             categoryDetails.add(categoryDetail);
         }
-        
+
         // Sort by total sales (highest first)
         categoryDetails.sort((a, b) -> Double.compare(
             ((Number) b.get("totalSales")).doubleValue(), 
             ((Number) a.get("totalSales")).doubleValue()));
-        
+
         aggregatedResult.put("salesByCategory", categoryDetails);
-        
+
         // Calculate summary statistics
         double totalSales = SalesCalculator.calculateTotalSales(categorySales);
         int totalItems = SalesCalculator.calculateTotalItems(categoryQuantities);
@@ -667,61 +667,49 @@ public class WorkerHandler {
         aggregatedResult.put("totalItemsSold", totalItems);
         aggregatedResult.put("categoryCount", categorySales.size());
         aggregatedResult.put("analysisTimestamp", System.currentTimeMillis());
-        
+
         return aggregatedResult;
     }
-    
+
     /**
      * Parse store JSON string to Map.
      */
     private Map<String, Object> parseStoreJson(String json) {
         try {
-            org.json.JSONObject jsonObject = new org.json.JSONObject(json);
+            JSONObject json = new JSONObject(json);
             Map<String, Object> store = new HashMap<>();
-            
-            // Parse required fields
-            store.put("storeName", jsonObject.getString("storeName"));
-            store.put("foodCategory", jsonObject.getString("foodCategory"));
-            
-            // Parse optional fields if they exist (for full store data)
-            if (jsonObject.has("latitude")) {
-                store.put("latitude", jsonObject.getDouble("latitude"));
-            }
-            if (jsonObject.has("longitude")) {
-                store.put("longitude", jsonObject.getDouble("longitude"));
-            }
-            if (jsonObject.has("stars")) {
-                store.put("stars", jsonObject.getDouble("stars"));
-            }
-            if (jsonObject.has("noOfVotes")) {
-                store.put("noOfVotes", jsonObject.getInt("noOfVotes"));
-            }
-            if (jsonObject.has("storeLogo")) {
-                store.put("storeLogo", jsonObject.getString("storeLogo"));
-            }
-            if (jsonObject.has("totalRevenue")) {
-                store.put("totalRevenue", jsonObject.getDouble("totalRevenue"));
-            }
-            if (jsonObject.has("priceCategory")) {
-                store.put("priceCategory", jsonObject.getString("priceCategory"));
-            }
-            
-            // Parse products array if it exists
-            if (jsonObject.has("products")) {
-                org.json.JSONArray productsArray = jsonObject.getJSONArray("products");
+
+            store.put("storeName", json.getString("storeName"));
+            store.put("latitude", json.getDouble("latitude"));
+            store.put("longitude", json.getDouble("longitude"));
+            store.put("foodCategory", json.getString("foodCategory"));
+            store.put("stars", json.getDouble("stars"));
+            store.put("noOfVotes", json.getInt("noOfVotes"));
+            store.put("storeLogo", json.getString("storeLogo"));
+
+            if (json.has("products")) {
+                JSONArray productsArray = json.getJSONArray("products");
                 List<Map<String, Object>> products = new ArrayList<>();
+
                 for (int i = 0; i < productsArray.length(); i++) {
-                    org.json.JSONObject productJson = productsArray.getJSONObject(i);
+                    JSONObject productJson = productsArray.getJSONObject(i);
                     Map<String, Object> product = new HashMap<>();
+
                     product.put("productName", productJson.getString("productName"));
                     product.put("type", productJson.getString("type"));
                     product.put("availableAmount", productJson.getInt("availableAmount"));
                     product.put("price", productJson.getDouble("price"));
+
                     products.add(product);
                 }
                 store.put("products", products);
             }
-            
+
+            store.put("totalRevenue", json.optDouble("totalRevenue", 0.0));
+            if (json.has("priceCategory")) {
+                store.put("priceCategory", json.getString("priceCategory"));
+            }
+
             return store;
         } catch (org.json.JSONException e) {
             logger.log(Level.WARNING, "Failed to parse store JSON: " + json, e);
@@ -731,7 +719,7 @@ public class WorkerHandler {
             return store;
         }
     }
-    
+
     /**
      * Get count of active workers.
      */
@@ -750,11 +738,12 @@ public class WorkerHandler {
                 }
             } catch (Exception e) {
                 // Worker not available
+                logger.log(Level.WARNING, "Worker " + i + " is not active", e);
             }
         }
         return active;
     }
-    
+
     /**
      * Shutdown the handler.
      */
@@ -769,9 +758,9 @@ public class WorkerHandler {
             executor.shutdownNow();
             Thread.currentThread().interrupt();
         }
-        
+
         if (reducerHandler != null) {
             reducerHandler.shutdown();
         }
     }
-} 
+}

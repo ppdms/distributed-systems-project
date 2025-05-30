@@ -20,32 +20,30 @@ import protocol.Response;
  */
 public class ReducerHandler {
     private static final Logger logger = Logger.getLogger(ReducerHandler.class.getName());
-    
+
     private final ConfigManager config;
     private final ConnectionPool connectionPool;
     private final int reducerCount;
-    
+
     public ReducerHandler(ConnectionPool connectionPool) {
         this.config = ConfigManager.getInstance();
         this.connectionPool = connectionPool;
         this.reducerCount = config.getReducerCount();
     }
-    
+
     /**
      * Execute a reduce task on an available reducer.
      */
-    public Map<String, List<String>> executeReduceTask(String taskId, 
-                                                      Map<String, List<String>> data, 
-                                                      Reducer reducer) throws IOException {
+    public Map<String, List<String>> executeReduceTask(String taskId, Map<String, List<String>> data, Reducer reducer) throws IOException {
         // Select reducer based on task ID
         int reducerId = Math.abs(taskId.hashCode() % reducerCount);
-        
+
         // Try primary reducer first
         try {
             return executeOnReducer(reducerId, taskId, data, reducer);
         } catch (Exception e) {
             logger.log(Level.WARNING, "Primary reducer " + reducerId + " failed", e);
-            
+
             // Try other reducers
             for (int i = 0; i < reducerCount; i++) {
                 if (i != reducerId) {
@@ -56,28 +54,25 @@ public class ReducerHandler {
                     }
                 }
             }
-            
+
             throw new IOException("All reducers failed for task: " + taskId);
         }
     }
-    
+
     /**
      * Execute reduce task on specific reducer.
      */
     @SuppressWarnings("unchecked")
-    private Map<String, List<String>> executeOnReducer(int reducerId, 
-                                                       String taskId,
-                                                       Map<String, List<String>> data,
-                                                       Reducer reducer) throws Exception {
+    private Map<String, List<String>> executeOnReducer(int reducerId, String taskId, Map<String, List<String>> data, Reducer reducer) throws Exception {
         String host = config.getReducerHost(reducerId);
         int port = config.getReducerPort(reducerId);
-        
+
         try (PooledConnection conn = connectionPool.getConnection(host, port)) {
             ReduceTask task = new ReduceTask(taskId, data, reducer);
             Request request = new Request(RequestType.REDUCE_TASK.getValue(), task);
-            
+
             Object result = conn.sendRequest(request);
-            
+
             if (result instanceof Response) {
                 Response response = (Response) result;
                 if ("OK".equals(response.getStatus()) && response.getData() instanceof Map) {
@@ -86,11 +81,11 @@ public class ReducerHandler {
                     throw new IOException("Reduce task failed: " + response.getMessage());
                 }
             }
-            
+
             throw new IOException("Invalid response from reducer");
         }
     }
-    
+
     /**
      * Get count of active reducers.
      */
@@ -109,11 +104,12 @@ public class ReducerHandler {
                 }
             } catch (Exception e) {
                 // Reducer not available
+                logger.log(Level.WARNING, "Reducer " + i + " is not active", e);
             }
         }
         return active;
     }
-    
+
     /**
      * Shutdown handler (no-op since we're using shared connection pool).
      */
@@ -121,4 +117,4 @@ public class ReducerHandler {
         // Connection pool is managed by MasterServer
         logger.info("ReducerHandler shutdown");
     }
-} 
+}

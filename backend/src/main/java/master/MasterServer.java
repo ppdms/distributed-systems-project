@@ -16,13 +16,13 @@ import server.BaseServer;
 public class MasterServer extends BaseServer {
     private static final int DEFAULT_PORT = 8080;
     private static final Logger logger = Logger.getLogger(MasterServer.class.getName());
-    
+
     private final WorkerHandler workerHandler;
     private final ConnectionPool connectionPool;
     private final ReplicaManager replicaManager;
     private final HealthMonitor healthMonitor;
     private final ReplicationCoordinator replicationCoordinator;
-    
+
     public MasterServer() {
         super("MasterServer", DEFAULT_PORT);
         this.connectionPool = new ConnectionPool();
@@ -31,17 +31,17 @@ public class MasterServer extends BaseServer {
         this.replicationCoordinator = new ReplicationCoordinator(replicaManager, connectionPool);
         this.workerHandler = new WorkerHandler(connectionPool, replicaManager, replicationCoordinator);
     }
-    
+
     @Override
     protected int getServerPort(int defaultPort) {
         return config.getMasterPort();
     }
-    
+
     @Override
     protected void handleConnection(Socket clientSocket) {
         executor.submit(new ClientHandler(clientSocket));
     }
-    
+
     @Override
     public void start() {
         super.start();
@@ -50,79 +50,79 @@ public class MasterServer extends BaseServer {
         logger.info("Active replication enabled with replication factor: " + 
                    config.getReplicationFactor());
     }
-    
+
     @Override
     public void stop() {
         // Stop health monitoring
         if (healthMonitor != null) {
             healthMonitor.stop();
         }
-        
+
         // Shutdown replication coordinator
         if (replicationCoordinator != null) {
             replicationCoordinator.shutdown();
         }
-        
+
         // Shutdown connection pool
         if (connectionPool != null) {
             connectionPool.shutdown();
         }
-        
+
         // Shutdown worker handler
         if (workerHandler != null) {
             workerHandler.shutdown();
         }
-        
+
         // Call parent stop
         super.stop();
     }
-    
+
     /**
      * Inner class to handle client connections.
      */
     private class ClientHandler extends server.BaseConnectionHandler {
-        
+
         public ClientHandler(Socket socket) {
             super(socket, MasterServer.logger);
         }
-        
+
         @Override
         protected Object processRequest(Object request) {
             if (!(request instanceof Request)) {
                 return new Response("ERROR", "Invalid request format", null);
             }
-            
+
             Request req = (Request) request;
             RequestType type = RequestType.fromString(req.getRequestType());
-            
+
             if (type == null) {
                 return new Response("ERROR", "Unknown request type: " + req.getRequestType(), null);
             }
-            
+
             try {
                 switch (type) {
                     case FILTER_STORES:
                         return workerHandler.handleFilterStores(req);
-                        
+
                     case PRODUCT_SALES_ANALYSIS:
                     case AGGREGATE_SALES_PRODUCT:
                     case AGGREGATE_SALES_STORE:
                         return workerHandler.handleAggregateQuery(req);
-                        
+
                     case STORE_OPERATION:
                         // Handle store operations with potential broadcasting
                         return handleStoreOperation(req);
-                        
+
                     case QUERY_OPERATION:
                         // For all queries, delegate to worker (including GET_ALL_STORES)
                         return workerHandler.processRequest(request);
-                        
+
                     case HEALTH_CHECK:
                         return new Response("OK", "Master server is healthy", null);
-                        
+
                     case STATUS:
                         return getServerStatus();
-                        
+
                     default:
                         // Delegate to worker
                         return workerHandler.processRequest(request);
@@ -132,14 +132,14 @@ public class MasterServer extends BaseServer {
                 return new Response("ERROR", "Internal server error: " + e.getMessage(), null);
             }
         }
-        
+
         private Response getServerStatus() {
             java.util.Map<String, Object> status = new java.util.HashMap<>();
             status.put("port", port);
             status.put("activeConnections", ((java.util.concurrent.ThreadPoolExecutor)executor).getActiveCount());
             status.put("connectionPoolStats", connectionPool.getStats().toString());
             status.put("workerCount", workerHandler.getActiveWorkerCount());
-            
+
             // Add replication statistics
             if (replicaManager != null) {
                 status.put("replicationEnabled", true);
@@ -148,10 +148,10 @@ public class MasterServer extends BaseServer {
             } else {
                 status.put("replicationEnabled", false);
             }
-            
+
             return new Response("OK", "Master server status", status);
         }
-        
+
         /**
          * Handle store operations with broadcasting for DELETE operations.
          */
@@ -160,7 +160,7 @@ public class MasterServer extends BaseServer {
             try {
                 java.util.Map<String, Object> data = (java.util.Map<String, Object>) req.getData();
                 String operation = (String) data.get("operation");
-                
+
                 // For DELETE operations, broadcast to all workers to maintain consistency
                 if ("DELETE".equals(operation)) {
                     return workerHandler.handleAggregateQuery(req);
@@ -177,7 +177,7 @@ public class MasterServer extends BaseServer {
         }
 
     }
-    
+
     public static void main(String[] args) {
         try {
             MasterServer master = new MasterServer();
@@ -187,4 +187,4 @@ public class MasterServer extends BaseServer {
             System.exit(1);
         }
     }
-} 
+}

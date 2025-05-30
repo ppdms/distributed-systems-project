@@ -28,86 +28,85 @@ import utils.SalesCalculator;
  */
 public class WorkerServer extends BaseServer {
     private static final Logger logger = Logger.getLogger(WorkerServer.class.getName());
-    
+
     // In-memory data store (shared across all worker instances)
     private static final DataStore dataStore = new DataStore();
-    
     private final int workerId;
-    
+
     public WorkerServer() {
         this(0);
     }
-    
+
     public WorkerServer(int workerId) {
         super("WorkerServer-" + workerId, calculateWorkerPort(workerId));
         this.workerId = workerId;
-        
+
         // Load sample data on all workers (shared static dataStore)
         loadSampleData();
     }
-    
+
     private static int calculateWorkerPort(int workerId) {
         ConfigManager config = ConfigManager.getInstance();
         return config.getWorkerPort(workerId);
     }
-    
+
     @Override
     protected int getServerPort(int defaultPort) {
         // The correct port is already calculated in the constructor
         return defaultPort;
     }
-    
+
     @Override
     protected void handleConnection(Socket clientSocket) {
         new WorkerTask(clientSocket).run();
     }
-    
+
     /**
      * Load sample data into memory.
      */
     private static synchronized void loadSampleData() {
         if (!dataStore.isEmpty()) {
-            return; // Already loaded
+            return;  // Already loaded
         }
-        
+
         try {
             String sampleDataDir = System.getProperty("user.dir") + "/sample-data/stores";
             List<Store> stores = DataLoader.loadStoresFromDirectory(sampleDataDir);
-            
+
             for (Store store : stores) {
                 dataStore.addStore(store);
                 logger.info("Loaded store: " + store.getStoreName() + 
                            " with " + store.getProducts().size() + " products");
             }
-            
+
             logger.info("Successfully loaded " + stores.size() + " stores");
         } catch (Exception e) {
             logger.severe("Error loading sample data: " + e.getMessage());
         }
     }
-    
+
     /**
      * Inner class to handle worker tasks.
      */
     private class WorkerTask extends server.BaseConnectionHandler {
-        
+
         public WorkerTask(Socket socket) {
             super(socket, WorkerServer.logger);
         }
-        
+
         @Override
         protected Object processRequest(Object request) {
             if (!(request instanceof Request)) {
                 return new Response("ERROR", "Invalid request format", null);
             }
-            
+
             Request req = (Request) request;
             RequestType type = RequestType.fromString(req.getRequestType());
-            
+
             if (type == null) {
                 return new Response("ERROR", "Unknown request type: " + req.getRequestType(), null);
             }
-            
+
             try {
                 switch (type) {
                     case STORE_OPERATION:
@@ -139,17 +138,17 @@ public class WorkerServer extends BaseServer {
                 return new Response("ERROR", "Internal error: " + e.getMessage(), null);
             }
         }
-        
+
         @SuppressWarnings("unchecked")
         private Response handleStoreOperation(Request req) {
             Map<String, Object> data = (Map<String, Object>) req.getData();
             String operation = (String) data.get("operation");
             String storeName = (String) data.get("storeName");
-            
+
             if (operation == null || storeName == null) {
                 return new Response("ERROR", "Missing required fields", null);
             }
-            
+
             switch (operation.toUpperCase()) {
                 case "ADD":
                     Store store = (Store) data.get("store");
@@ -159,98 +158,103 @@ public class WorkerServer extends BaseServer {
                     return dataStore.addStore(store) 
                         ? new Response("OK", "Store added", null)
                         : new Response("ERROR", "Store already exists", null);
-                    
+
                 case "UPDATE":
                     Store updatedStore = (Store) data.get("store");
                     if (updatedStore == null) {
                         return new Response("ERROR", "Missing store object for update", null);
                     }
-                    
+
                     // Convert Store object to field updates map
                     Map<String, Object> updates = new HashMap<>();
+                    updates.put("storeName", updatedStore.getStoreName());
                     updates.put("latitude", updatedStore.getLatitude());
                     updates.put("longitude", updatedStore.getLongitude());
                     updates.put("foodCategory", updatedStore.getFoodCategory());
                     updates.put("stars", updatedStore.getStars());
                     updates.put("noOfVotes", updatedStore.getNoOfVotes());
                     updates.put("storeLogo", updatedStore.getStoreLogo());
-                    
+                    updates.put("products", updatedStore.getProducts());
+                    updates.put("totalRevenue", updatedStore.getTotalRevenue());
+                    updates.put("priceCategory", updatedStore.getPriceCategory() != null 
+                        ? updatedStore.getPriceCategory().toString() : null);
+
                     return dataStore.updateStore(storeName, updates)
                         ? new Response("OK", "Store updated", null)
                         : new Response("ERROR", "Store not found", null);
-                    
+
                 case "DELETE":
                     return dataStore.deleteStore(storeName)
                         ? new Response("OK", "Store deleted", null)
                         : new Response("ERROR", "Store not found", null);
-                    
+
                 default:
                     return new Response("ERROR", "Unknown operation: " + operation, null);
             }
         }
-        
+
         @SuppressWarnings("unchecked")
         private Response handleProductOperation(Request req) {
             Map<String, Object> data = (Map<String, Object>) req.getData();
             String operation = (String) data.get("operation");
             String storeName = (String) data.get("storeName");
             String productName = (String) data.get("productName");
-            
+
             if (operation == null || storeName == null) {
                 return new Response("ERROR", "Missing required fields", null);
             }
-            
+
             switch (operation.toUpperCase()) {
                 case "ADD":
                     if (productName == null) {
                         return new Response("ERROR", "Missing product name for ADD operation", null);
                     }
-                    
+
                     // Extract product details
                     String productType = (String) data.get("productType");
                     Integer availableAmount = ((Number) data.get("availableAmount")).intValue();
                     Double price = ((Number) data.get("price")).doubleValue();
-                    
+
                     if (productType == null || availableAmount == null || price == null) {
                         return new Response("ERROR", "Missing product details for ADD operation", null);
                     }
-                    
+
                     return dataStore.addProduct(storeName, productName, productType, availableAmount, price)
                         ? new Response("OK", "Product added successfully", null)
                         : new Response("ERROR", "Failed to add product (store not found or product already exists)", null);
-                
+
                 case "UPDATE":
                     if (productName == null) {
                         return new Response("ERROR", "Missing product name for UPDATE operation", null);
                     }
-                    
+
                     Integer newAmount = data.containsKey("availableAmount") ? 
                         ((Number) data.get("availableAmount")).intValue() : null;
                     Double newPrice = data.containsKey("price") ? 
                         ((Number) data.get("price")).doubleValue() : null;
                     String newType = (String) data.get("productType");
-                    
+
                     return dataStore.updateProduct(storeName, productName, newType, newAmount, newPrice)
                         ? new Response("OK", "Product updated successfully", null)
                         : new Response("ERROR", "Failed to update product (store or product not found)", null);
-                
+
                 case "REMOVE":
                     if (productName == null) {
                         return new Response("ERROR", "Missing product name for REMOVE operation", null);
                     }
-                    
+
                     return dataStore.removeProduct(storeName, productName)
                         ? new Response("OK", "Product removed successfully", null)
                         : new Response("ERROR", "Failed to remove product (store or product not found)", null);
-                
+
                 default:
                     return new Response("ERROR", "Unknown product operation: " + operation, null);
             }
         }
-        
+
         private Response handleQueryOperation(Request req) {
             Object data = req.getData();
-            
+
             if (data instanceof String) {
                 String query = (String) data;
                 if ("GET_ALL_STORES".equals(query)) {
@@ -265,23 +269,23 @@ public class WorkerServer extends BaseServer {
                     }
                 }
             }
-            
+
             return new Response("ERROR", "Invalid query", null);
         }
-        
+
         @SuppressWarnings("unchecked")
         private Response handleMapTask(Request req) {
             if (!(req.getData() instanceof MapTask)) {
                 return new Response("ERROR", "Invalid map task", null);
             }
-            
+
             MapTask task = (MapTask) req.getData();
             Map<String, List<String>> result = new HashMap<>();
-            
+
             try {
                 // Execute map function on local data
                 MapContext context = new MapContext();
-                
+
                 // Convert stores to JSON format for mapper
                 Map<String, List<String>> storeData = new HashMap<>();
                 for (Store store : dataStore.getAllStoresRaw()) {
@@ -291,35 +295,35 @@ public class WorkerServer extends BaseServer {
                     storeInfo.add(storeJson);
                     storeData.put(store.getStoreName(), storeInfo);
                 }
-                
+
                 // Execute mapper on each store
                 for (Map.Entry<String, List<String>> entry : storeData.entrySet()) {
                     task.getMapper().map(entry.getKey(), entry.getValue(), context);
                 }
-                
+
                 // Get results from context
                 result = context.getIntermediateData();
-                
+
                 return new Response("OK", "Map task completed", result);
             } catch (Exception e) {
                 logger.severe("Map task failed: " + e.getMessage());
                 return new Response("ERROR", "Map task failed: " + e.getMessage(), null);
             }
         }
-        
+
         private Response handleOrderProcessing(Request req) {
             Object data = req.getData();
-            
+
             if (!(data instanceof models.Order)) {
                 return new Response("ERROR", "Invalid order data type, expected models.Order", null);
             }
-            
+
             models.Order order = (models.Order) data;
             String storeId = order.getStoreId();
-            
+
             // Process the order
             String result = dataStore.processOrder(order);
-            
+
             if (result == null) {
                 // Order processed successfully
                 logger.info("New order placed: " + order.getOrderId() + " for store: " + storeId);
@@ -329,21 +333,21 @@ public class WorkerServer extends BaseServer {
                 return new Response("ERROR", result, null);
             }
         }
-        
+
         @SuppressWarnings("unchecked")
         private Response handleFilterStores(Request req) {
             Map<String, Object> criteria = (Map<String, Object>) req.getData();
             List<Map<String, Object>> filtered = dataStore.filterStoresMinimal(criteria);
             return new Response("OK", "Stores filtered", filtered);
         }
-        
+
         private Response handleAggregateQuery(Request req) {
             // Simplified aggregation
             Map<String, Object> result = new HashMap<>();
             result.put("total", dataStore.getAllStores().size());
             return new Response("OK", "Aggregation complete", result);
         }
-        
+
         private Response getWorkerStatus() {
             Map<String, Object> status = new HashMap<>();
             status.put("workerId", workerId);
@@ -352,7 +356,7 @@ public class WorkerServer extends BaseServer {
             status.put("activeConnections", ((java.util.concurrent.ThreadPoolExecutor)executor).getActiveCount());
             return new Response("OK", "Worker status", status);
         }
-        
+
         /**
          * Handle product sales analysis requests.
          */
@@ -434,7 +438,7 @@ public class WorkerServer extends BaseServer {
                 return new Response("ERROR", "Sales analysis failed: " + e.getMessage(), null);
             }
         }
-        
+
         /**
          * Serialize a Store object to JSON string format.
          */
@@ -449,11 +453,7 @@ public class WorkerServer extends BaseServer {
                 json.append("\"stars\":").append(store.getStars()).append(",");
                 json.append("\"noOfVotes\":").append(store.getNoOfVotes()).append(",");
                 json.append("\"storeLogo\":\"").append(escapeJson(store.getStoreLogo())).append("\",");
-                json.append("\"totalRevenue\":").append(store.getTotalRevenue()).append(",");
-                // Calculate priceCategory dynamically
-                PriceCategory priceCategory = dataStore.calculatePriceCategory(store.getStoreName());
-                json.append("\"priceCategory\":\"").append(priceCategory.toString()).append("\",");
-                
+
                 // Add products array
                 json.append("\"products\":[");
                 if (store.getProducts() != null) {
@@ -469,15 +469,21 @@ public class WorkerServer extends BaseServer {
                     }
                 }
                 json.append("]");
+                json.append(",");
+
+                json.append("\"totalRevenue\":").append(store.getTotalRevenue()).append(",");
+                // Calculate priceCategory dynamically
+                PriceCategory priceCategory = dataStore.calculatePriceCategory(store.getStoreName());
+                json.append("\"priceCategory\":\"").append(priceCategory.toString());
                 json.append("}");
-                
+
                 return json.toString();
             } catch (Exception e) {
                 logger.severe("Error serializing store to JSON: " + e.getMessage());
                 return "{}";
             }
         }
-        
+
         /**
          * Escape JSON special characters.
          */
@@ -490,12 +496,12 @@ public class WorkerServer extends BaseServer {
                      .replace("\t", "\\t");
         }
     }
-    
+
     public static void main(String[] args) {
         try {
             int workerId = 0;
             int workerCount = 1;
-            
+
             // Parse command line arguments
             if (args.length > 0) {
                 workerId = Integer.parseInt(args[0]);
@@ -503,7 +509,7 @@ public class WorkerServer extends BaseServer {
             if (args.length > 1) {
                 workerCount = Integer.parseInt(args[1]);
             }
-            
+
             // Start single or multiple workers
             if (workerCount > 1) {
                 // Start multiple workers in threads
@@ -512,7 +518,7 @@ public class WorkerServer extends BaseServer {
                     new Thread(() -> new WorkerServer(id).start(), 
                               "WorkerServer-" + id).start();
                 }
-                
+
                 // Keep main thread alive
                 Thread.currentThread().join();
             } else {
@@ -524,4 +530,4 @@ public class WorkerServer extends BaseServer {
             System.exit(1);
         }
     }
-} 
+}

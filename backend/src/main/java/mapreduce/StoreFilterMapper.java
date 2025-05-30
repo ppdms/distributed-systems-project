@@ -30,9 +30,9 @@ public class StoreFilterMapper implements Mapper {
             Store store = deserializeStore(values.get(0));
             
             // Check if the store matches the filter criteria
-            if (matchesCriteria(store, filterCriteria)) {
+            if (store != null && matchesCriteria(store, filterCriteria)) {
                 // Write the store to the context
-                context.write("matching_stores", serializeStore(store));
+                context.write("filtered_stores", serializeStore(store));
             }
         } catch (Exception e) {
             System.err.println("Error processing store in mapper: " + e.getMessage());
@@ -46,27 +46,46 @@ public class StoreFilterMapper implements Mapper {
         for (Map.Entry<String, Object> entry : criteria.entrySet()) {
             switch (entry.getKey()) {
                 case "foodCategory":
-                    if (!store.getFoodCategory().equals(entry.getValue())) {
+                    if (!store.getFoodCategory().equalsIgnoreCase((String) entry.getValue())) {
                         return false;
                     }
                     break;
+
+                case "minStars":
+                    double minStars = ((Number) entry.getValue()).doubleValue();
+                    if (store.getStars() < minStars) {
+                        return false;
+                    }
+                    break;
+
+                case "maxStars":
+                    double maxStars = ((Number) entry.getValue()).doubleValue();
+                    if (store.getStars() > maxStars) {
+                        return false;
+                    }
+                    break;
+
+                case "minVotes":
+                    int minVotes = ((Number) entry.getValue()).intValue();
+                    if (store.getNoOfVotes() < minVotes) {
+                        return false;
+                    }
+                    break;
+
                 case "priceCategory":
-                    if (store.getPriceCategory() == null || !store.getPriceCategory().equals(entry.getValue())) {
+                    if (store.getPriceCategory() == null || 
+                        !store.getPriceCategory().toString().equalsIgnoreCase((String) entry.getValue())) {
                         return false;
                     }
                     break;
-                case "minRating":
-                    if (store.getStars() < (Integer)entry.getValue()) {
-                        return false;
-                    }
-                    break;
+
                 case "maxDistance":
                     Double userLat = (Double) criteria.get("userLatitude");
                     Double userLon = (Double) criteria.get("userLongitude");
                     if (userLat != null && userLon != null) {
                         double distance = calculateDistance(
                             userLat, userLon, store.getLatitude(), store.getLongitude());
-                        if (distance > (Double)entry.getValue()) {
+                        if (distance > ((Number) entry.getValue()).doubleValue()) {
                             return false;
                         }
                     }
@@ -88,7 +107,7 @@ public class StoreFilterMapper implements Mapper {
                    Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) * 
                    Math.sin(dLon/2) * Math.sin(dLon/2);
         double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-        return R * c;
+        return R * c;  // Distance in km
     }
 
     /*
@@ -104,19 +123,9 @@ public class StoreFilterMapper implements Mapper {
             double latitude = storeJson.getDouble("latitude");
             double longitude = storeJson.getDouble("longitude");
             String foodCategory = storeJson.getString("foodCategory");
-            double stars = storeJson.getInt("stars");
+            double stars = storeJson.getDouble("stars");
             int noOfVotes = storeJson.getInt("noOfVotes");
             String storeLogo = storeJson.getString("storeLogo");
-            double totalRevenue = storeJson.optDouble("totalRevenue", 0.0);
-            String priceCategoryStr = storeJson.optString("priceCategory", null);
-            PriceCategory priceCategory = null;
-            if (priceCategoryStr != null) {
-                try {
-                    priceCategory = PriceCategory.valueOf(priceCategoryStr);
-                } catch (IllegalArgumentException e) {
-                    System.err.println("Invalid price category: " + priceCategoryStr);
-                }
-            }
 
             // Extract and create product list if it exists
             List<Product> products = new ArrayList<>();
@@ -131,6 +140,18 @@ public class StoreFilterMapper implements Mapper {
                     double price = productJson.getDouble("price");
 
                     products.add(new Product(productName, productType, availableAmount, price));
+                }
+            }
+
+            double totalRevenue = storeJson.optDouble("totalRevenue", 0.0);
+
+            String priceCategoryStr = storeJson.optString("priceCategory", null);
+            PriceCategory priceCategory = null;
+            if (priceCategoryStr != null) {
+                try {
+                    priceCategory = PriceCategory.valueOf(priceCategoryStr);
+                } catch (IllegalArgumentException e) {
+                    System.err.println("Invalid price category: " + priceCategoryStr);
                 }
             }
 
@@ -151,7 +172,31 @@ public class StoreFilterMapper implements Mapper {
 
             // Only include minimal data: storeName and foodCategory
             storeJson.put("storeName", store.getStoreName());
+            storeJson.put("latitude", store.getLatitude());
+            storeJson.put("longitude", store.getLongitude());
             storeJson.put("foodCategory", store.getFoodCategory());
+            storeJson.put("stars", store.getStars());
+            storeJson.put("noOfVotes", store.getNoOfVotes());
+            storeJson.put("storeLogo", store.getStoreLogo());
+
+            // Include products if they exist
+            if (store.getProducts() != null && !store.getProducts().isEmpty()) {
+                JSONArray productsArray = new JSONArray();
+                for (Product product : store.getProducts()) {
+                    JSONObject productJson = new JSONObject();
+                    productJson.put("productName", product.getProductName());
+                    productJson.put("productType", product.getProductType());
+                    productJson.put("availableAmount", product.getAvailableAmount());
+                    productJson.put("price", product.getPrice());
+                    productsArray.put(productJson);
+                }
+                storeJson.put("products", productsArray);
+            }
+
+            storeJson.put("totalRevenue", store.getTotalRevenue());
+            if (store.getPriceCategory() != null) {
+                storeJson.put("priceCategory", store.getPriceCategory().toString());
+            }
 
             return storeJson.toString();
         } catch (Exception e) {

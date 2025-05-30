@@ -55,21 +55,29 @@ public class ProductAdapter extends BaseAdapter {
     public View getView(int position, View convertView, ViewGroup parent) {
         if (convertView == null) {
             LayoutInflater inflater = (LayoutInflater) context.getSystemService(Context.LAYOUT_INFLATER_SERVICE);
-            convertView = inflater.inflate(android.R.layout.simple_list_item_2, parent, false);
+            convertView = inflater.inflate(R.layout.item_product, parent, false);
         }
 
-        TextView productName = convertView.findViewById(R.id.tv_product_name);
-        TextView productPrice = convertView.findViewById(R.id.tv_product_price);
-        TextView productAvailable = convertView.findViewById(R.id.tv_product_available);
+        TextView productName = convertView.findViewById(R.id.product_name);
+        TextView productPrice = convertView.findViewById(R.id.product_price);
+        TextView productAvailable = convertView.findViewById(R.id.product_available);
         Button btnAddToCart = convertView.findViewById(R.id.btn_add_to_cart);
 
         Map<String, Object> product = productList.get(position);
 
-        productName.setText((String) product.get("productName"));
-        productPrice.setText(String.format("$%.2f", 
-            ((Number) product.get("price")).doubleValue()));
-        productAvailable.setText(String.format("Available: %d", 
-            ((Number) product.get("availableAmount")).intValue()));
+        if (productName != null) {
+            productName.setText((String) product.get("productName"));
+        }
+
+        if (productPrice != null) {
+            productPrice.setText(String.format("$%.2f", 
+                ((Number) product.get("price")).doubleValue()));
+        }
+
+        if (productAvailable != null) {
+            productAvailable.setText(String.format("Available: %d", 
+                ((Number) product.get("availableAmount")).intValue()));
+        }
 
         // Handle product item click
         convertView.setOnClickListener(v -> {
@@ -79,19 +87,21 @@ public class ProductAdapter extends BaseAdapter {
         });
 
         // Handle add to cart button click
-        btnAddToCart.setOnClickListener(v -> {
-            String prodName = (String) product.get("productName");
-            double price = ((Number) product.get("price")).doubleValue();
-            int available = ((Number) product.get("availableAmount")).intValue();
+        if (btnAddToCart != null) {
+            btnAddToCart.setOnClickListener(v -> {
+                String prodName = (String) product.get("productName");
+                double price = ((Number) product.get("price")).doubleValue();
+                int available = ((Number) product.get("availableAmount")).intValue();
 
-            if (available > 0) {
-                // Add item to cart with quantity 1
-                CartManager.getInstance().addItem(prodName, price, 1);
-                Toast.makeText(context, prodName + " added to cart!", Toast.LENGTH_SHORT).show();
-            } else {
-                Toast.makeText(context, prodName + " is out of stock!", Toast.LENGTH_SHORT).show();
-            }
-        });
+                if (available > 0) {
+                    // Add item to cart with quantity 1
+                    CartManager.getInstance().addItem(prodName, price, 1);
+                    Toast.makeText(context, prodName + " added to cart!", Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(context, prodName + " is out of stock!", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
 
         return convertView;
     }

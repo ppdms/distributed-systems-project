@@ -64,15 +64,15 @@ public class CartAdapter extends BaseAdapter {
         double price = ((Number) item.get("price")).doubleValue();
         int quantity = (Integer) item.get("quantity");
 
-        TextView tvProductName = convertView.findViewById(R.id.tv_product_name);
-        TextView tvProductPrice = convertView.findViewById(R.id.tv_product_price);
-        TextView tvQuantity = convertView.findViewById(R.id.tv_quantity);
+        TextView t_productName = convertView.findViewById(R.id.product_name);
+        TextView t_productPrice = convertView.findViewById(R.id.product_price);
+        TextView t_quantity = convertView.findViewById(R.id.quantity);
         Button btnMinus = convertView.findViewById(R.id.btn_minus);
         Button btnPlus = convertView.findViewById(R.id.btn_plus);
 
-        tvProductName.setText(productName);
-        tvProductPrice.setText(String.format("$%.2f each", price));
-        tvQuantity.setText(String.valueOf(quantity));
+        t_productName.setText(productName);
+        t_productPrice.setText(String.format("$%.2f each", price));
+        t_quantity.setText(String.valueOf(quantity));
 
         // Set up plus button
         btnPlus.setOnClickListener(v -> {

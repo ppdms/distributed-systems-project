@@ -102,17 +102,26 @@ public class DataLoader {
                 products.add(new Product(productName, productType, availableAmount, price));
             }
         }
+
         double totalRevenue = storeJson.optDouble("totalRevenue", 0.0);
-        String priceCategoryStr = storeJson.optString("priceCategory", null);
+
+        // Handle priceCategory
+        String priceCategoryStr = storeJson.getString("priceCategory");
         PriceCategory priceCategory = null;
-        if (priceCategoryStr != null) {
+        if (priceCategoryStr != null && !priceCategoryStr.trim().isEmpty()) {
             try {
                 priceCategory = PriceCategory.valueOf(priceCategoryStr);
             } catch (IllegalArgumentException e) {
                 System.err.println("Invalid price category: " + priceCategoryStr);
+                priceCategory = null;
             }
+        } else {
+            System.out.println("No priceCategory specified for store: " + storeName + ", will be calculated dynamically");
         }
 
-        return new Store(storeName, latitude, longitude, foodCategory, stars, noOfVotes, storeLogo, products, totalRevenue, priceCategory);
+        Store store = new Store(storeName, latitude, longitude, foodCategory, stars, noOfVotes, storeLogo, products, totalRevenue, priceCategory);
+        System.out.println("Successfully created store: " + store.toString() + " from file: " + filePath);
+
+        return store;
     }
 }

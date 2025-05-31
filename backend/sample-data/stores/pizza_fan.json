@@ -32,5 +32,6 @@
       "price": 11.0
     }
   ],
-  "totalRevenue": 22460.0
+  "totalRevenue": 22460.0,
+  "priceCategory": "UNKNOWN"
 }

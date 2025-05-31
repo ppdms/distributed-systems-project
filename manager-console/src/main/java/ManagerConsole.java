@@ -989,7 +989,7 @@ public class ManagerConsole {
                 System.out.printf("  %d. %s (%s) - Stock: %d, Price: $%.2f%n", 
                     i + 1, 
                     product.get("productName"), 
-                    product.get("type"),
+                    product.get("productType"),
                     product.get("availableAmount"),
                     product.get("price"));
             }

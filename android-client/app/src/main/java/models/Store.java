@@ -116,4 +116,20 @@ public class Store implements Serializable {
     public void addRevenue(double amount) {
         this.totalRevenue += amount;
     }
+
+    @Override
+    public String toString() {
+        return "Store{" +
+                "storeName='" + storeName + '\'' +
+                ", latitude=" + latitude +
+                ", longitude=" + longitude +
+                ", foodCategory='" + foodCategory + '\'' +
+                ", stars=" + stars +
+                ", noOfVotes=" + noOfVotes +
+                ", storeLogo='" + storeLogo + '\'' +
+                ", products=" + products +
+                ", totalRevenue=" + totalRevenue +
+                ", priceCategory=" + priceCategory +
+                '}';
+    }
 }

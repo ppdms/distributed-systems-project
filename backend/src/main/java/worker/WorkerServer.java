@@ -462,7 +462,7 @@ public class WorkerServer extends BaseServer {
                         models.Product product = store.getProducts().get(i);
                         json.append("{");
                         json.append("\"productName\":\"").append(escapeJson(product.getProductName())).append("\",");
-                        json.append("\"type\":\"").append(escapeJson(product.getProductType())).append("\",");
+                        json.append("\"productType\":\"").append(escapeJson(product.getProductType())).append("\",");
                         json.append("\"availableAmount\":").append(product.getAvailableAmount()).append(",");
                         json.append("\"price\":").append(product.getPrice());
                         json.append("}");

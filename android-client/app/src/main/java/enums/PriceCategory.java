@@ -1,6 +1,7 @@
 package enums;
 
 public enum PriceCategory {
+    UNKNOWN("unknown"),
     $("Low"),
     $$("Medium"),
     $$$("High");

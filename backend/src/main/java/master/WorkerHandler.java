@@ -11,6 +11,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.json.JSONException;
+
 import config.ConfigManager;
 import connection.ConnectionPool;
 import connection.PooledConnection;
@@ -674,21 +678,21 @@ public class WorkerHandler {
     /**
      * Parse store JSON string to Map.
      */
-    private Map<String, Object> parseStoreJson(String json) {
+    private Map<String, Object> parseStoreJson(String jsonString) {
         try {
-            JSONObject json = new JSONObject(json);
+            JSONObject jsonObj = new JSONObject(jsonString);
             Map<String, Object> store = new HashMap<>();
 
-            store.put("storeName", json.getString("storeName"));
-            store.put("latitude", json.getDouble("latitude"));
-            store.put("longitude", json.getDouble("longitude"));
-            store.put("foodCategory", json.getString("foodCategory"));
-            store.put("stars", json.getDouble("stars"));
-            store.put("noOfVotes", json.getInt("noOfVotes"));
-            store.put("storeLogo", json.getString("storeLogo"));
+            store.put("storeName", jsonObj.getString("storeName"));
+            store.put("latitude", jsonObj.getDouble("latitude"));
+            store.put("longitude", jsonObj.getDouble("longitude"));
+            store.put("foodCategory", jsonObj.getString("foodCategory"));
+            store.put("stars", jsonObj.getDouble("stars"));
+            store.put("noOfVotes", jsonObj.getInt("noOfVotes"));
+            store.put("storeLogo", jsonObj.getString("storeLogo"));
 
-            if (json.has("products")) {
-                JSONArray productsArray = json.getJSONArray("products");
+            if (jsonObj.has("products")) {
+                JSONArray productsArray = jsonObj.getJSONArray("products");
                 List<Map<String, Object>> products = new ArrayList<>();
 
                 for (int i = 0; i < productsArray.length(); i++) {
@@ -696,7 +700,7 @@ public class WorkerHandler {
                     Map<String, Object> product = new HashMap<>();
 
                     product.put("productName", productJson.getString("productName"));
-                    product.put("type", productJson.getString("type"));
+                    product.put("productType", productJson.getString("productType"));
                     product.put("availableAmount", productJson.getInt("availableAmount"));
                     product.put("price", productJson.getDouble("price"));
 
@@ -705,18 +709,38 @@ public class WorkerHandler {
                 store.put("products", products);
             }
 
-            store.put("totalRevenue", json.optDouble("totalRevenue", 0.0));
-            if (json.has("priceCategory")) {
-                store.put("priceCategory", json.getString("priceCategory"));
+            store.put("totalRevenue", jsonObj.optDouble("totalRevenue", 0.0));
+            if (jsonObj.has("priceCategory")) {
+                store.put("priceCategory", jsonObj.getString("priceCategory"));
             }
 
             return store;
         } catch (org.json.JSONException e) {
-            logger.log(Level.WARNING, "Failed to parse store JSON: " + json, e);
+            logger.log(Level.WARNING, "Failed to parse store JSON: " + jsonString, e);
             // Fallback to the original behavior to avoid breaking existing code
             Map<String, Object> store = new HashMap<>();
-            store.put("json", json);
+            store.put("error", "JSON parse error: " + e.getMessage());
+            store.put("rawJson", jsonString);
             return store;
+        }
+    }
+
+    /**
+     * Convert store Map to JSON string
+     */
+    private String storeMapToJson(Map<String, Object> storeMap) {
+        try {
+            JSONObject jsonObj = new JSONObject();
+
+            for (Map.Entry<String, Object> entry : storeMap.entrySet()) {
+                jsonObj.put(entry.getKey(), entry.getValue());
+            }
+
+            return jsonObj.toString();
+
+        } catch (JSONException e) {
+            logger.log(Level.WARNING, "Failed to convert store map to JSON", e);
+            return "{}";
         }
     }
 

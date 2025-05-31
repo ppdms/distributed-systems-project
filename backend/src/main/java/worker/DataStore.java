@@ -168,7 +168,7 @@ public class DataStore {
                 for (Product product : store.getProducts()) {
                     Map<String, Object> productMap = new HashMap<>();
                     productMap.put("productName", product.getProductName());
-                    productMap.put("type", product.getProductType());
+                    productMap.put("productType", product.getProductType());
                     productMap.put("availableAmount", product.getAvailableAmount());
                     productMap.put("price", product.getPrice());
                     productMaps.add(productMap);
@@ -232,7 +232,7 @@ public class DataStore {
             for (Product product : store.getProducts()) {
                 Map<String, Object> productMap = new HashMap<>();
                 productMap.put("productName", product.getProductName());
-                productMap.put("type", product.getProductType());
+                productMap.put("productType", product.getProductType());
                 productMap.put("availableAmount", product.getAvailableAmount());
                 productMap.put("price", product.getPrice());
                 productMaps.add(productMap);
@@ -328,7 +328,7 @@ public class DataStore {
         // Store the order
         orders.computeIfAbsent(storeId, k -> new ArrayList<>()).add(order);
 
-        return null; // Success
+        return null;  // Success
     }
 
     /**

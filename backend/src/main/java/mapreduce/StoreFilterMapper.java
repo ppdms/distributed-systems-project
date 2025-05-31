@@ -135,7 +135,7 @@ public class StoreFilterMapper implements Mapper {
                     JSONObject productJson = productsArray.getJSONObject(i);
 
                     String productName = productJson.getString("productName");
-                    String productType = productJson.getString("type");
+                    String productType = productJson.getString("productType");
                     int availableAmount = productJson.getInt("availableAmount");
                     double price = productJson.getDouble("price");
 

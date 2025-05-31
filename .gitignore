@@ -1,5 +1,6 @@
 .vscode/
 .gradle/
+.idea/
 backend/target
 common/target
 dummy-client/target

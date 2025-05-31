@@ -349,7 +349,7 @@ public class DataStore {
     public PriceCategory calculatePriceCategory(String storeName) {
         List<Product> storeProducts = products.get(storeName);
         if (storeProducts == null || storeProducts.isEmpty()) {
-            return PriceCategory.$;  // Default for stores with no products
+            return PriceCategory.UNKNOWN;  // Default for stores with no products
         }
 
         double sum = 0;
@@ -363,7 +363,7 @@ public class DataStore {
         }
 
         if (count == 0) {
-            return PriceCategory.$;  // Default if no active products
+            return PriceCategory.UNKNOWN;  // Default if no active products
         }
 
         double averagePrice = sum / count;

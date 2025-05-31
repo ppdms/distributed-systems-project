@@ -15,7 +15,7 @@ import java.util.logging.Logger;
  */
 public class PooledConnection implements AutoCloseable {
     private static final Logger logger = Logger.getLogger(PooledConnection.class.getName());
-    
+
     private final Socket socket;
     private final ConnectionPool pool;
     private final String poolKey;
@@ -23,7 +23,7 @@ public class PooledConnection implements AutoCloseable {
     private ObjectInputStream in;
     private volatile boolean closed = false;
     private long lastUsed;
-    
+
     /**
      * Creates a new pooled connection.
      */
@@ -32,13 +32,13 @@ public class PooledConnection implements AutoCloseable {
         this.pool = pool;
         this.poolKey = poolKey;
         this.lastUsed = System.currentTimeMillis();
-        
+
         // Initialize streams
         this.out = new ObjectOutputStream(socket.getOutputStream());
         this.out.flush();
         this.in = new ObjectInputStream(socket.getInputStream());
     }
-    
+
     /**
      * Sends a request and receives a response.
      */
@@ -46,11 +46,11 @@ public class PooledConnection implements AutoCloseable {
         if (closed) {
             throw new IOException("Connection is closed");
         }
-        
+
         try {
             out.writeObject(request);
             out.flush();
-            
+
             Object response = in.readObject();
             lastUsed = System.currentTimeMillis();
             return response;
@@ -60,7 +60,7 @@ public class PooledConnection implements AutoCloseable {
             throw e;
         }
     }
-    
+
     /**
      * Checks if the connection is still valid.
      */
@@ -68,13 +68,13 @@ public class PooledConnection implements AutoCloseable {
         if (closed || socket.isClosed()) {
             return false;
         }
-        
+
         // Check if connection has been idle too long (5 minutes)
         long idleTime = System.currentTimeMillis() - lastUsed;
         if (idleTime > 300000) {
             return false;
         }
-        
+
         // Test the socket
         try {
             socket.sendUrgentData(0xFF);
@@ -83,7 +83,7 @@ public class PooledConnection implements AutoCloseable {
             return false;
         }
     }
-    
+
     /**
      * Returns the connection to the pool.
      */
@@ -92,7 +92,7 @@ public class PooledConnection implements AutoCloseable {
         if (closed) {
             return;
         }
-        
+
         if (pool != null && isValid()) {
             // Return to pool for reuse
             pool.returnConnection(this);
@@ -101,25 +101,25 @@ public class PooledConnection implements AutoCloseable {
             forceClose();
         }
     }
-    
+
     /**
      * Forces the connection to close without returning to pool.
      */
     public void forceClose() {
         closed = true;
-        
+
         try {
             if (in != null) in.close();
         } catch (IOException e) {
             logger.log(Level.WARNING, "Error closing input stream", e);
         }
-        
+
         try {
             if (out != null) out.close();
         } catch (IOException e) {
             logger.log(Level.WARNING, "Error closing output stream", e);
         }
-        
+
         try {
             if (socket != null && !socket.isClosed()) {
                 socket.close();
@@ -128,18 +128,18 @@ public class PooledConnection implements AutoCloseable {
             logger.log(Level.WARNING, "Error closing socket", e);
         }
     }
-    
+
     /**
      * Gets the pool key for this connection.
      */
     public String getPoolKey() {
         return poolKey;
     }
-    
+
     /**
      * Gets the underlying socket.
      */
     public Socket getSocket() {
         return socket;
     }
-} 
+}

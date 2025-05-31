@@ -14,11 +14,11 @@ import enums.PriceCategory;
 
 /*
 Manager should be able to:
-● Add stores
-● Add/remove available products
-● Add new products or remove old ones
-● Display total sales by product
-● Management can be done via console application
+Add stores
+Add/remove available products
+Add new products or remove old ones
+Display total sales by product
+Management can be done via console application
 
 Initially, when a manager wants to add a store to the platform, they must provide
 the store description in JSON file format, as attached, as well as a logo. You can have
@@ -219,7 +219,10 @@ public class ManagerConsole {
     private static void addStoreJson(Scanner scanner) {
         try {
             // list JSON files in sample-data/stores
-            String dirPath = System.getProperty("user.dir") + "/sample-data/stores";
+            String dirPath = System.getProperty("user.dir") + 
+                                File.separator + "sample-data" + 
+                                File.separator + "stores";
+
             File dir = new File(dirPath);
             String[] jsons = dir.list((d, n) -> n.toLowerCase().endsWith(".json"));
             if (jsons == null || jsons.length == 0) {
@@ -237,7 +240,9 @@ public class ManagerConsole {
                 return;
             }
             String filename = jsons[idx];
-            String filePath = dirPath + "/" + filename;
+            // File filePath = new File(dirPath, filename);
+            File jsonFile = new File(dir, filename);
+            String filePath = jsonFile.getAbsolutePath();
             System.out.println("Loading store from: " + filePath);
 
             models.Store store = utils.DataLoader.loadStoreFromFile(filePath);

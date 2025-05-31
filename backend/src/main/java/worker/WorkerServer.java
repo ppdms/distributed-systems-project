@@ -1,5 +1,6 @@
 package worker;
 
+import java.io.File;
 import java.net.Socket;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -70,7 +71,10 @@ public class WorkerServer extends BaseServer {
         }
 
         try {
-            String sampleDataDir = System.getProperty("user.dir") + "/sample-data/stores";
+            String sampleDataDir = System.getProperty("user.dir") + 
+                                File.separator + "sample-data" + 
+                                File.separator + "stores";
+
             List<Store> stores = DataLoader.loadStoresFromDirectory(sampleDataDir);
 
             for (Store store : stores) {

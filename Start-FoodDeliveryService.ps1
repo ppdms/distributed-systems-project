@@ -261,6 +261,8 @@ function Build-JavaCommand {
     if ($Config.logging -and $Config.logging.directory) {
         $logFile = Join-Path $Config.logging.directory "$ComponentName.log"
         $javaArgs += "-Dlogging.file=$logFile"
+        # $logFileJava = $logFile.Replace('\', '/')
+        # $javaArgs += "-Dlogging.file=$logFileJava"
     }
     
     # Add main class

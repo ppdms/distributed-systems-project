@@ -198,10 +198,27 @@ public class StoreFilterMapper implements Mapper {
                 storeJson.put("priceCategory", store.getPriceCategory().toString());
             }
 
-            return storeJson.toString();
+            String jsonString = storeJson.toString();
+            System.out.println("Serialized store '" + store.getStoreName() + "': " + jsonString);
+
+            return jsonString;
         } catch (Exception e) {
-            System.err.println("Error serializing store: " + e.getMessage());
-            return "{}";
+            System.err.println("Error serializing store '" + store.getStoreName() + "': " + e.getMessage());
+            e.printStackTrace();
+            // Return minimal valid JSON instead of empty object
+            return "{\"storeName\":\"" + escapeJson(store.getStoreName()) + "\",\"error\":\"serialization_failed\"}";
         }
+    }
+
+    /**
+     * Helper method to escape JSON strings manually if needed
+     */
+    private String escapeJson(String str) {
+        if (str == null) return "";
+        return str.replace("\\", "\\\\")
+                  .replace("\"", "\\\"")
+                  .replace("\n", "\\n")
+                  .replace("\r", "\\r")
+                  .replace("\t", "\\t");
     }
 }

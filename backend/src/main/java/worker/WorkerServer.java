@@ -479,7 +479,7 @@ public class WorkerServer extends BaseServer {
                 // Calculate priceCategory dynamically
                 PriceCategory priceCategory = dataStore.calculatePriceCategory(store.getStoreName());
                 json.append("\"priceCategory\":\"").append(priceCategory.toString());
-                json.append("}");
+                json.append("\"}");
 
                 return json.toString();
             } catch (Exception e) {

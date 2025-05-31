@@ -115,7 +115,7 @@ public class DataLoader {
             if (priceCategoryStr != null && !priceCategoryStr.trim().isEmpty()) {
                 try {
                     priceCategory = PriceCategory.valueOf(priceCategoryStr.trim());
-                    System.out.println("Loaded priceCategory: " + priceCategory + " for store: " + storeName);
+                    // System.out.println("Loaded priceCategory: " + priceCategory + " for store: " + storeName);
                 } catch (IllegalArgumentException e) {
                     System.err.println("Invalid price category '" + priceCategoryStr + "' for store " + storeName + 
                                      ". Valid values are: UNKNOWN, $, $$, $$$");
@@ -133,7 +133,8 @@ public class DataLoader {
         }
 
         Store store = new Store(storeName, latitude, longitude, foodCategory, stars, noOfVotes, storeLogo, products, totalRevenue, priceCategory);
-        System.out.println("Successfully created store: " + store.toString() + " from file: " + filePath);
+        // System.out.println("Successfully created store: " + store.toString() + " from file: " + filePath);
+        System.out.println("Successfully created store: " + store.getStoreName() + " from file: " + filePath);
 
         return store;
     }

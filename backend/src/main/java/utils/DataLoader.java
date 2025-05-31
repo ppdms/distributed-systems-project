@@ -106,17 +106,30 @@ public class DataLoader {
         double totalRevenue = storeJson.optDouble("totalRevenue", 0.0);
 
         // Handle priceCategory
-        String priceCategoryStr = storeJson.getString("priceCategory");
+        String priceCategoryStr = null;
         PriceCategory priceCategory = null;
-        if (priceCategoryStr != null && !priceCategoryStr.trim().isEmpty()) {
-            try {
-                priceCategory = PriceCategory.valueOf(priceCategoryStr);
-            } catch (IllegalArgumentException e) {
-                System.err.println("Invalid price category: " + priceCategoryStr);
+
+        try {
+            priceCategoryStr = storeJson.getString("priceCategory");
+
+            if (priceCategoryStr != null && !priceCategoryStr.trim().isEmpty()) {
+                try {
+                    priceCategory = PriceCategory.valueOf(priceCategoryStr.trim());
+                    System.out.println("Loaded priceCategory: " + priceCategory + " for store: " + storeName);
+                } catch (IllegalArgumentException e) {
+                    System.err.println("Invalid price category '" + priceCategoryStr + "' for store " + storeName + 
+                                     ". Valid values are: UNKNOWN, $, $$, $$$");
+                    priceCategory = null;
+                }
+            } else {
+                System.out.println("Empty priceCategory for store: " + storeName + ", will be calculated dynamically");
                 priceCategory = null;
             }
-        } else {
-            System.out.println("No priceCategory specified for store: " + storeName + ", will be calculated dynamically");
+
+        } catch (org.json.JSONException e) {
+            // Field doesn't exist or is null - this is okay, we'll calculate it dynamically
+            System.out.println("No priceCategory field found for store: " + storeName + ", will be calculated dynamically");
+            priceCategory = null;
         }
 
         Store store = new Store(storeName, latitude, longitude, foodCategory, stars, noOfVotes, storeLogo, products, totalRevenue, priceCategory);

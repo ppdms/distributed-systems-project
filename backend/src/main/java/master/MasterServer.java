@@ -49,6 +49,94 @@ public class MasterServer extends BaseServer {
         healthMonitor.start();
         logger.info("Active replication enabled with replication factor: " + 
                    config.getReplicationFactor());
+        
+        // Test worker connectivity after a brief delay and start periodic health checks
+        logger.info("Scheduling worker health checks to start in 3 seconds...");
+        executor.submit(() -> {
+            try {
+                logger.info("Health check thread started, waiting 3 seconds for workers to initialize...");
+                Thread.sleep(3000); // Wait 3 seconds for workers to start
+                logger.info("Starting initial worker connectivity test...");
+                testWorkerConnectivity();
+                logger.info("Starting periodic health monitoring...");
+                startPeriodicHealthChecks();
+            } catch (InterruptedException e) {
+                logger.warning("Health check thread interrupted: " + e.getMessage());
+                Thread.currentThread().interrupt();
+            } catch (Exception e) {
+                logger.severe("Error in health check thread: " + e.getMessage());
+                e.printStackTrace();
+            }
+        });
+    }
+    
+    private void testWorkerConnectivity() {
+        logger.info("Testing worker connectivity and health status...");
+        for (int i = 0; i < config.getWorkerCount(); i++) {
+            String host = config.getWorkerHost(i);
+            int port = config.getWorkerPort(i);
+            
+            // First test basic connectivity
+            try (java.net.Socket testSocket = new java.net.Socket()) {
+                testSocket.connect(new java.net.InetSocketAddress(host, port), 5000);
+                logger.info("Worker " + i + " at " + host + ":" + port + " is reachable - testing health check");
+                
+                // Now test health check protocol
+                if (performWorkerHealthCheck(i, host, port)) {
+                    replicaManager.markWorkerHealthy(i);
+                    logger.info("Worker " + i + " health check PASSED - marked as healthy");
+                } else {
+                    logger.warning("Worker " + i + " health check FAILED - keeping as potentially unhealthy");
+                }
+            } catch (Exception e) {
+                logger.warning("Worker " + i + " at " + host + ":" + port + " is NOT reachable: " + e.getMessage());
+                replicaManager.markWorkerUnhealthy(i);
+            }
+        }
+    }
+    
+    private boolean performWorkerHealthCheck(int workerId, String host, int port) {
+        try (java.net.Socket socket = new java.net.Socket(host, port);
+             java.io.ObjectOutputStream out = new java.io.ObjectOutputStream(socket.getOutputStream());
+             java.io.ObjectInputStream in = new java.io.ObjectInputStream(socket.getInputStream())) {
+            
+            socket.setSoTimeout(5000); // 5 second timeout for health checks
+            
+            Request healthRequest = new Request("HEALTH_CHECK", "master-health-check");
+            out.writeObject(healthRequest);
+            out.flush();
+            
+            Object responseObj = in.readObject();
+            if (responseObj instanceof Response) {
+                Response response = (Response) responseObj;
+                boolean isHealthy = "OK".equals(response.getStatus());
+                logger.info("Worker " + workerId + " health check response: " + response.getStatus() + 
+                           (response.getMessage() != null ? " - " + response.getMessage() : ""));
+                return isHealthy;
+            } else {
+                logger.warning("Worker " + workerId + " returned invalid health check response");
+                return false;
+            }
+        } catch (Exception e) {
+            logger.warning("Worker " + workerId + " health check failed: " + e.getMessage());
+            return false;
+        }
+    }
+    
+    private void startPeriodicHealthChecks() {
+        // Schedule periodic health checks every 30 seconds
+        executor.submit(() -> {
+            while (!Thread.currentThread().isInterrupted()) {
+                try {
+                    Thread.sleep(30000); // Wait 30 seconds
+                    logger.info("Performing periodic worker health checks...");
+                    testWorkerConnectivity();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        });
     }
 
     @Override
@@ -123,6 +211,9 @@ public class MasterServer extends BaseServer {
                     case STATUS:
                         return getServerStatus();
 
+                    case GET_IMAGE:
+                        return handleGetImage(req);
+
                     default:
                         // Delegate to worker
                         return workerHandler.processRequest(request);
@@ -173,6 +264,48 @@ public class MasterServer extends BaseServer {
             } catch (Exception e) {
                 logger.severe("Error handling store operation: " + e.getMessage());
                 return new Response("ERROR", "Failed to process store operation: " + e.getMessage(), null);
+            }
+        }
+
+        /**
+         * Handle GET_IMAGE requests to serve store logos and other images.
+         */
+        private Response handleGetImage(Request req) {
+            try {
+                String imagePath = (String) req.getData();
+                if (imagePath == null || imagePath.trim().isEmpty()) {
+                    return new Response("ERROR", "Image path is required", null);
+                }
+
+                // Construct full path (relative paths are relative to backend directory)
+                java.io.File imageFile;
+                if (imagePath.startsWith("/")) {
+                    // Absolute path from project root
+                    String projectRoot = System.getProperty("user.dir");
+                    if (imagePath.startsWith("/sample-data")) {
+                        imageFile = new java.io.File(projectRoot + imagePath);
+                    } else {
+                        imageFile = new java.io.File(imagePath);
+                    }
+                } else {
+                    // Relative path
+                    imageFile = new java.io.File(System.getProperty("user.dir"), imagePath);
+                }
+
+                if (!imageFile.exists() || !imageFile.isFile()) {
+                    logger.warning("Image file not found: " + imagePath + " (resolved to: " + imageFile.getAbsolutePath() + ")");
+                    return new Response("ERROR", "Image file not found: " + imagePath, null);
+                }
+
+                // Read image file as byte array
+                byte[] imageData = java.nio.file.Files.readAllBytes(imageFile.toPath());
+                
+                logger.info("Serving image: " + imagePath + " (" + imageData.length + " bytes)");
+                return new Response("OK", "Image retrieved successfully", imageData);
+
+            } catch (Exception e) {
+                logger.severe("Error reading image file: " + e.getMessage());
+                return new Response("ERROR", "Failed to read image: " + e.getMessage(), null);
             }
         }
 

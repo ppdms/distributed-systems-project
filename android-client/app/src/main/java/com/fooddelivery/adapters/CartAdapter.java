@@ -69,6 +69,7 @@ public class CartAdapter extends BaseAdapter {
         TextView t_quantity = convertView.findViewById(R.id.quantity);
         Button btnMinus = convertView.findViewById(R.id.btn_minus);
         Button btnPlus = convertView.findViewById(R.id.btn_plus);
+        Button btnRemove = convertView.findViewById(R.id.btn_remove);
 
         t_productName.setText(productName);
         t_productPrice.setText(String.format("$%.2f each", price));
@@ -83,8 +84,15 @@ public class CartAdapter extends BaseAdapter {
 
         // Set up minus button
         btnMinus.setOnClickListener(v -> {
-            if (quantityChangeListener != null && quantity > 0) {
+            if (quantityChangeListener != null && quantity > 1) {
                 quantityChangeListener.onQuantityChanged(productName, quantity - 1);
+            }
+        });
+
+        // Set up remove button
+        btnRemove.setOnClickListener(v -> {
+            if (quantityChangeListener != null) {
+                quantityChangeListener.onQuantityChanged(productName, 0);
             }
         });
 

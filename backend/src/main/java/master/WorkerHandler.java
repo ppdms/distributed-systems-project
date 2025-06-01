@@ -202,10 +202,21 @@ public class WorkerHandler {
             replicaManager.assignReplicas(storeName);
 
             // Replicate to all replicas
-            boolean success = replicationCoordinator.replicateOrderProcessing(storeName, req.getData().toString());
+            boolean success = replicationCoordinator.replicateOrderProcessing(storeName, req.getData());
 
             if (success) {
-                return new Response("OK", "Order processing replicated successfully", null);
+                // Extract order ID from the order data for the response
+                String orderId = null;
+                try {
+                    if (req.getData() instanceof models.Order) {
+                        models.Order order = (models.Order) req.getData();
+                        orderId = order.getOrderId();
+                    }
+                } catch (Exception e) {
+                    logger.warning("Could not extract order ID from request data: " + e.getMessage());
+                }
+                
+                return new Response("OK", "Order processing replicated successfully", orderId);
             } else {
                 return new Response("ERROR", "Failed to replicate order processing", null);
             }

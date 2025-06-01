@@ -152,6 +152,28 @@ public class ApiClient {
     }
 
     /**
+     * Gets an image from the server as a byte array.
+     * Returns a CompletableFuture that resolves to the image data.
+     */
+    public CompletableFuture<byte[]> getImage(String imagePath) {
+        Request request = new Request("GET_IMAGE", imagePath);
+        return sendRequest(request).thenApply(response -> {
+            if ("OK".equals(response.getStatus())) {
+                try {
+                    byte[] imageData = (byte[]) response.getData();
+                    return imageData;
+                } catch (ClassCastException e) {
+                    Log.e(TAG, "Error casting image data: " + e.getMessage());
+                    return null;
+                }
+            } else {
+                Log.w(TAG, "Failed to get image: " + response.getMessage());
+                return null;
+            }
+        });
+    }
+
+    /**
      * Shutdown the API client and clean up resources.
      */
     public void shutdown() {

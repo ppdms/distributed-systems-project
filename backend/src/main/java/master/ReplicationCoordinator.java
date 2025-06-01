@@ -142,11 +142,13 @@ public class ReplicationCoordinator {
     /**
      * Replicate an order processing operation to all replicas.
      */
-    public boolean replicateOrderProcessing(String storeName, String orderData) {
+    public boolean replicateOrderProcessing(String storeName, Object orderData) {
         List<Integer> replicas = replicaManager.getHealthyReplicas(storeName);
 
+        logger.info("Order replication attempt for store '" + storeName + "': found " + replicas.size() + " healthy replicas: " + replicas);
+
         if (replicas.isEmpty()) {
-            logger.severe("No healthy replicas available for store: " + storeName);
+            logger.severe("No healthy replicas available for store: " + storeName + " - replication failed!");
             return false;
         }
 
@@ -272,12 +274,14 @@ public class ReplicationCoordinator {
     /**
      * Send order processing to a specific worker.
      */
-    private boolean sendOrderProcessingToWorker(int workerId, String storeName, String orderData) {
+    private boolean sendOrderProcessingToWorker(int workerId, String storeName, Object orderData) {
         try {
             String host = config.getWorkerHost(workerId);
             int port = config.getWorkerPort(workerId);
 
-            // Create request object - parse orderData as it might be a JSON string
+            logger.info("Attempting to connect to worker " + workerId + " at " + host + ":" + port + " for store '" + storeName + "'");
+
+            // Create request object with the Order data
             Request request = new Request("ORDER_PROCESSING", orderData);
 
             try (PooledConnection conn = connectionPool.getConnection(host, port)) {
@@ -302,10 +306,55 @@ public class ReplicationCoordinator {
             }
 
         } catch (Exception e) {
-            logger.warning("Failed to send order processing to worker " + workerId + ": " + e.getMessage());
-            replicaManager.markWorkerUnhealthy(workerId);
+            logger.severe("Failed to send order processing to worker " + workerId + " at " + 
+                         config.getWorkerHost(workerId) + ":" + config.getWorkerPort(workerId) + 
+                         ": " + e.getClass().getSimpleName() + " - " + e.getMessage());
+            e.printStackTrace();
+            
+            // Perform health check before marking as unhealthy
+            logger.info("Replication failed for worker " + workerId + ", performing health check before marking unhealthy...");
+            if (!performHealthCheckBeforeMarkingUnhealthy(workerId)) {
+                logger.warning("Health check also failed for worker " + workerId + " - marking as unhealthy");
+                replicaManager.markWorkerUnhealthy(workerId);
+            } else {
+                logger.info("Worker " + workerId + " passed health check despite replication failure - keeping as healthy");
+            }
             return false;
         }
+    }
+
+    /**
+     * Perform a health check before marking worker as unhealthy.
+     */
+    private boolean performHealthCheckBeforeMarkingUnhealthy(int workerId) {
+        try {
+            String host = config.getWorkerHost(workerId);
+            int port = config.getWorkerPort(workerId);
+            
+            logger.info("Performing health check on worker " + workerId + " before marking as unhealthy");
+            
+            try (java.net.Socket socket = new java.net.Socket(host, port);
+                 java.io.ObjectOutputStream out = new java.io.ObjectOutputStream(socket.getOutputStream());
+                 java.io.ObjectInputStream in = new java.io.ObjectInputStream(socket.getInputStream())) {
+                
+                socket.setSoTimeout(3000); // 3 second timeout for quick health check
+                
+                Request healthRequest = new Request("HEALTH_CHECK", "replication-failure-check");
+                out.writeObject(healthRequest);
+                out.flush();
+                
+                Object responseObj = in.readObject();
+                if (responseObj instanceof Response) {
+                    Response response = (Response) responseObj;
+                    boolean isHealthy = "OK".equals(response.getStatus());
+                    logger.info("Worker " + workerId + " health check result: " + (isHealthy ? "HEALTHY" : "UNHEALTHY"));
+                    return isHealthy;
+                }
+            }
+        } catch (Exception e) {
+            logger.warning("Health check failed for worker " + workerId + ": " + e.getMessage());
+        }
+        return false;
     }
 
     /**

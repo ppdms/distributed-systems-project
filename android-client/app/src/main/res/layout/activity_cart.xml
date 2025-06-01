@@ -43,9 +43,9 @@
             android:id="@+id/checkout_button"
             android:layout_width="match_parent"
             android:layout_height="56dp"
-            android:text="Proceed to Checkout"
+            android:text="Done"
             android:textSize="16sp"
-            android:enabled="false"
+            android:enabled="true"
             style="@style/Widget.AppCompat.Button.Colored" />
 
     </LinearLayout>

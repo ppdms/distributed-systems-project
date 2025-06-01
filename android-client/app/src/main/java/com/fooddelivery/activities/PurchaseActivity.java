@@ -1,5 +1,6 @@
 package com.fooddelivery.activities;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Button;
 import android.widget.ListView;
@@ -12,6 +13,7 @@ import com.fooddelivery.R;
 import com.fooddelivery.adapters.ProductAdapter;
 import com.fooddelivery.adapters.StoreAdapter;
 import com.fooddelivery.network.ApiClient;
+import com.fooddelivery.utils.CartManager;
 import models.Order;
 import models.Order.OrderItem;
 
@@ -30,8 +32,7 @@ public class PurchaseActivity extends AppCompatActivity {
     private ApiClient apiClient;
 
     private String selectedStoreName;
-    private List<OrderItem> orderItems;
-    private double totalAmount;
+    private CartManager cartManager;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -40,10 +41,18 @@ public class PurchaseActivity extends AppCompatActivity {
 
         initViews();
         apiClient = ApiClient.getInstance();
-        orderItems = new ArrayList<>();
+        cartManager = CartManager.getInstance();
 
         loadStores();
         setupListeners();
+        updateOrderTotal();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Refresh cart totals when returning from CartActivity
+        updateOrderTotal();
     }
 
     /**
@@ -57,6 +66,7 @@ public class PurchaseActivity extends AppCompatActivity {
         btnProceedToOrder = findViewById(R.id.btn_proceed_to_order);
         btnSubmitOrder = findViewById(R.id.btn_submit_order);
     }
+
 
     /**
      * Loads the list of stores from the API and sets up the store adapter.
@@ -128,8 +138,7 @@ public class PurchaseActivity extends AppCompatActivity {
             try {
                 int quantity = Integer.parseInt(input.getText().toString());
                 if (quantity > 0 && quantity <= availableAmount) {
-                    OrderItem item = new OrderItem(productName, quantity, price);
-                    orderItems.add(item);
+                    cartManager.addItem(productName, price, quantity);
                     updateOrderTotal();
                     Toast.makeText(this, "Added to cart", Toast.LENGTH_SHORT).show();
                 } else {
@@ -148,44 +157,88 @@ public class PurchaseActivity extends AppCompatActivity {
      * Updates the total amount and item count in the order summary.
      */
     private void updateOrderTotal() {
-        totalAmount = orderItems.stream()
-            .mapToDouble(item -> item.getPrice() * item.getQuantity())
-            .sum();
-        tvOrderTotal.setText(String.format("Total: $%.2f (%d items)", totalAmount, orderItems.size()));
-        btnSubmitOrder.setEnabled(!orderItems.isEmpty());
+        double totalAmount = cartManager.getTotalPrice();
+        int itemCount = cartManager.getTotalItemCount();
+        tvOrderTotal.setText(String.format("Total: $%.2f (%d items)", totalAmount, itemCount));
+        btnSubmitOrder.setEnabled(itemCount > 0);
+        
+        // Update the proceed button state
+        btnProceedToOrder.setEnabled(selectedStoreName != null);
     }
 
     /**
      * Sets up listeners for buttons and other UI elements.
      */
     private void setupListeners() {
+        btnProceedToOrder.setOnClickListener(v -> openCartEditor());
         btnSubmitOrder.setOnClickListener(v -> submitOrder());
+    }
+
+    /**
+     * Opens the cart editor to review and modify items before ordering.
+     */
+    private void openCartEditor() {
+        Intent intent = new Intent(this, CartActivity.class);
+        startActivity(intent);
     }
 
     /**
      * Submits the order to the server.
      */
     private void submitOrder() {
-        if (selectedStoreName == null || orderItems.isEmpty()) {
-            Toast.makeText(this, "Please select a store and add items", Toast.LENGTH_SHORT).show();
+        List<Map<String, Object>> cartItems = cartManager.getCartItems();
+        
+        if (selectedStoreName == null || cartItems.isEmpty()) {
+            Toast.makeText(this, "Please select a store and add items to cart", Toast.LENGTH_SHORT).show();
             return;
         }
 
+        // Convert cart items to OrderItems
+        List<OrderItem> orderItems = new ArrayList<>();
+        for (Map<String, Object> cartItem : cartItems) {
+            String productName = (String) cartItem.get("productName");
+            int quantity = (Integer) cartItem.get("quantity");
+            double price = ((Number) cartItem.get("price")).doubleValue();
+            orderItems.add(new OrderItem(productName, quantity, price));
+        }
+
+        double totalAmount = cartManager.getTotalPrice();
         String orderId = UUID.randomUUID().toString();
         String customerId = "androidUser";
         Order order = new Order(orderId, customerId, selectedStoreName, orderItems, totalAmount);
 
+        // Debug: Log order details before submission
+        android.util.Log.d("PurchaseActivity", "Submitting order:");
+        android.util.Log.d("PurchaseActivity", "  Store: " + selectedStoreName);
+        android.util.Log.d("PurchaseActivity", "  Items: " + orderItems.size());
+        android.util.Log.d("PurchaseActivity", "  Total: $" + totalAmount);
+
         apiClient.submitOrder(order).thenAccept(response -> {
             runOnUiThread(() -> {
                 if ("OK".equals(response.getStatus())) {
+                    // Clear cart on successful order
+                    cartManager.clearCart();
+                    updateOrderTotal();
+                    
                     Toast.makeText(this, "Order submitted successfully! Order ID: " + response.getData(), 
                         Toast.LENGTH_LONG).show();
                     finish();  // Return to main activity
                 } else {
+                    // Enhanced error reporting
+                    String errorDetails = String.format("Order failed:\nError: %s\nStore: %s\nItems: %d\nTotal: $%.2f", 
+                        response.getMessage(), selectedStoreName, orderItems.size(), totalAmount);
+                    android.util.Log.e("PurchaseActivity", errorDetails);
                     Toast.makeText(this, "Order failed: " + response.getMessage(), 
                         Toast.LENGTH_LONG).show();
                 }
             });
+        }).exceptionally(throwable -> {
+            runOnUiThread(() -> {
+                String networkError = "Network error: " + throwable.getMessage();
+                android.util.Log.e("PurchaseActivity", networkError, throwable);
+                Toast.makeText(this, networkError, Toast.LENGTH_LONG).show();
+            });
+            return null;
         });
     }
 }

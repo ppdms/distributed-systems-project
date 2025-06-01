@@ -19,9 +19,14 @@ public class ProductAdapter extends BaseAdapter {
     private Context context;
     private List<Map<String, Object>> productList;
     private OnProductClickListener listener;
+    private OnCartAddListener cartAddListener;
 
     public interface OnProductClickListener {
         void onProductClick(Map<String, Object> product);
+    }
+    
+    public interface OnCartAddListener {
+        void onCartAdd(String productName, double price);
     }
 
     public ProductAdapter(Context context, List<Map<String, Object>> productList) {
@@ -34,6 +39,13 @@ public class ProductAdapter extends BaseAdapter {
      */
     public void setOnProductClickListener(OnProductClickListener listener) {
         this.listener = listener;
+    }
+    
+    /**
+     * Sets the listener for cart add events.
+     */
+    public void setOnCartAddListener(OnCartAddListener cartAddListener) {
+        this.cartAddListener = cartAddListener;
     }
 
     @Override
@@ -94,9 +106,13 @@ public class ProductAdapter extends BaseAdapter {
                 int available = ((Number) product.get("availableAmount")).intValue();
 
                 if (available > 0) {
-                    // Add item to cart with quantity 1
-                    CartManager.getInstance().addItem(prodName, price, 1);
-                    Toast.makeText(context, prodName + " added to cart!", Toast.LENGTH_SHORT).show();
+                    // Use custom listener if set, otherwise use default CartManager
+                    if (cartAddListener != null) {
+                        cartAddListener.onCartAdd(prodName, price);
+                    } else {
+                        CartManager.getInstance().addItem(prodName, price, 1);
+                        Toast.makeText(context, prodName + " added to cart!", Toast.LENGTH_SHORT).show();
+                    }
                 } else {
                     Toast.makeText(context, prodName + " is out of stock!", Toast.LENGTH_SHORT).show();
                 }

@@ -318,8 +318,15 @@ public class WorkerServer extends BaseServer {
         private Response handleOrderProcessing(Request req) {
             Object data = req.getData();
 
+            logger.info("Received ORDER_PROCESSING request. Data type: " + 
+                       (data != null ? data.getClass().getName() : "null") + 
+                       ", Data: " + data);
+
             if (!(data instanceof models.Order)) {
-                return new Response("ERROR", "Invalid order data type, expected models.Order", null);
+                logger.severe("Invalid order data type received. Expected models.Order but got: " + 
+                             (data != null ? data.getClass().getName() : "null"));
+                return new Response("ERROR", "Invalid order data type, expected models.Order but got " + 
+                                   (data != null ? data.getClass().getName() : "null"), null);
             }
 
             models.Order order = (models.Order) data;

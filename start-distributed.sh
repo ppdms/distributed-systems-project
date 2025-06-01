@@ -95,6 +95,12 @@ function print_usage() {
     echo "  ./start-distributed.sh docker stop"
     echo "  ./start-distributed.sh local rebuild-setup"
     echo ""
+    echo -e "${CYAN}Features:${NC}"
+    echo "  • Mouse support and clipboard integration in tmux"
+    echo "  • Select text to automatically copy to system clipboard"
+    echo "  • Improved window layouts and navigation (Ctrl+Left/Right)"
+    echo "  • Real-time service logs in organized panes"
+    echo ""
     echo -e "${YELLOW}Note: If no mode is specified, 'docker' is assumed for backward compatibility${NC}"
 }
 
@@ -335,6 +341,47 @@ function setup_docker_containers_only() {
     echo -e "${GREEN}All containers are ready for tmux session!${NC}"
 }
 
+function setup_tmux_clipboard_config() {
+    echo -e "${BLUE}→ Configuring tmux clipboard support...${NC}"
+    
+    # Set terminal type and configure tmux for clipboard
+    export TERM=screen-256color
+    
+    # Create temporary tmux config for this session
+    local temp_tmux_config="/tmp/tmux-${TMUX_SESSION_NAME}.conf"
+    cat > "$temp_tmux_config" << 'EOF'
+# Enable mouse support
+set -g mouse on
+
+# Enable clipboard integration
+set -g set-clipboard on
+
+# Copy mode settings
+setw -g mode-keys vi
+
+# Copy to system clipboard when selecting with mouse
+bind-key -T copy-mode-vi MouseDragEnd1Pane send-keys -X copy-pipe-and-cancel "xclip -selection clipboard -i"
+bind-key -T copy-mode MouseDragEnd1Pane send-keys -X copy-pipe-and-cancel "xclip -selection clipboard -i"
+
+# Enable automatic copy to clipboard on selection
+bind-key -T copy-mode-vi y send-keys -X copy-pipe-and-cancel "xclip -selection clipboard -i"
+bind-key -T copy-mode-vi Enter send-keys -X copy-pipe-and-cancel "xclip -selection clipboard -i"
+
+# Status bar improvements
+set -g status-bg colour235
+set -g status-fg colour136
+set -g status-left '#[fg=colour166][#S] '
+set -g status-right '#[fg=colour166]%H:%M %d-%b-%y'
+
+# Window navigation improvements
+bind -n C-Left previous-window
+bind -n C-Right next-window
+EOF
+
+    # Store config path for session cleanup
+    export TMUX_TEMP_CONFIG="$temp_tmux_config"
+}
+
 function setup_local_services_only() {
     echo -e "${BLUE}Setting up local services...${NC}"
     
@@ -354,6 +401,9 @@ function setup_tmux_and_run() {
     echo -e "${BLUE}Creating tmux session: ${TMUX_SESSION_NAME}${NC}"
     
     tmux kill-session -t "${TMUX_SESSION_NAME}" 2>/dev/null || true
+    
+    # Configure tmux for clipboard support
+    setup_tmux_clipboard_config
 
     if [ "$DEPLOYMENT_MODE" = "docker" ]; then
         setup_docker_tmux_session
@@ -362,14 +412,19 @@ function setup_tmux_and_run() {
     fi
 
     echo -e "${GREEN}Attaching to tmux session: ${TMUX_SESSION_NAME}${NC}"
+    echo -e "${CYAN}Tmux clipboard enabled - select text to copy to system clipboard${NC}"
     tmux attach-session -t "${TMUX_SESSION_NAME}"
 }
 
 function setup_docker_tmux_session() {
     echo -e "${BLUE}→ Setting up Docker tmux session...${NC}"
     
-    # Create Clients window
-    tmux new-session -d -s "${TMUX_SESSION_NAME}" -n "Clients" 
+    # Create session with config file
+    if [ -n "${TMUX_TEMP_CONFIG:-}" ] && [ -f "${TMUX_TEMP_CONFIG}" ]; then
+        tmux -f "${TMUX_TEMP_CONFIG}" new-session -d -s "${TMUX_SESSION_NAME}" -n "Clients"
+    else
+        tmux new-session -d -s "${TMUX_SESSION_NAME}" -n "Clients"
+    fi
     tmux split-window -h -p 50 -t "${TMUX_SESSION_NAME}:Clients.0"
 
     local dummy_client_cp="backend/target/backend-1.0-SNAPSHOT.jar:backend/target/dependency/*:common/target/common-1.0-SNAPSHOT.jar:dummy-client/target/dummy-client-1.0-SNAPSHOT.jar"
@@ -399,57 +454,47 @@ function setup_docker_tmux_session() {
 }
 
 function setup_local_tmux_session() {
-    echo -e "${BLUE}→ Setting up local tmux session (mirroring Docker setup)...${NC}"
+    echo -e "${BLUE}→ Setting up local tmux session (improved layout)...${NC}"
     
     local backend_cp="backend/target/backend-1.0-SNAPSHOT.jar:backend/target/dependency/*:common/target/common-1.0-SNAPSHOT.jar"
     local dummy_client_cp="$backend_cp:dummy-client/target/dummy-client-1.0-SNAPSHOT.jar"
     local manager_console_cp="$backend_cp:manager-console/target/manager-console-1.0-SNAPSHOT.jar"
 
-    # Create Clients window (this will be the first window, index 0)
-    tmux new-session -d -s "${TMUX_SESSION_NAME}" -n "Clients" 
-    tmux split-window -h -p 50 -t "${TMUX_SESSION_NAME}:Clients.0"
-
-    # Create ServiceLogs window (this will be the second window, index 1)
-    tmux new-window -t "${TMUX_SESSION_NAME}" -n "ServiceLogs"
+    # Create ServiceLogs window first (primary window for monitoring)
+    if [ -n "${TMUX_TEMP_CONFIG:-}" ] && [ -f "${TMUX_TEMP_CONFIG}" ]; then
+        tmux -f "${TMUX_TEMP_CONFIG}" new-session -d -s "${TMUX_SESSION_NAME}" -n "ServiceLogs"
+    else
+        tmux new-session -d -s "${TMUX_SESSION_NAME}" -n "ServiceLogs"
+    fi
     
-    # Split ServiceLogs window into 6 panes, similar to Docker setup
-    # Panes are .0, .1, .2, .3, .4, .5 relative to ServiceLogs window after these splits in this order:
-    # Initial: .0
-    # 1. split-v .0 -> .0 (top), .1 (bottom)
-    # 2. split-v .0 -> .0 (top), .2 (middle), .1 (bottom)
-    # 3. split-h .0 -> .0 (top-L), .3 (top-R) | .2 (mid-full) | .1 (bot-full)
-    # 4. split-h .2 -> .0|.3 | .2(mid-L)|.4(mid-R) | .1(bot-full)
-    # 5. split-h .1 -> .0|.3 | .2|.4 | .1(bot-L)|.5(bot-R)
-    tmux split-window -v -p 67 -t "${TMUX_SESSION_NAME}:ServiceLogs.0"
-    tmux split-window -v -p 50 -t "${TMUX_SESSION_NAME}:ServiceLogs.0" 
-    tmux split-window -h -p 50 -t "${TMUX_SESSION_NAME}:ServiceLogs.0"
-    tmux split-window -h -p 50 -t "${TMUX_SESSION_NAME}:ServiceLogs.2" 
-    tmux split-window -h -p 50 -t "${TMUX_SESSION_NAME}:ServiceLogs.1"
+    # Create 6 panes for services (matching setup-local-tmux.sh layout)
+    tmux split-window -v -t "${TMUX_SESSION_NAME}:ServiceLogs"
+    tmux split-window -h -t "${TMUX_SESSION_NAME}:ServiceLogs.0"
+    tmux split-window -h -t "${TMUX_SESSION_NAME}:ServiceLogs.1"
+    tmux split-window -v -t "${TMUX_SESSION_NAME}:ServiceLogs.2"
+    tmux split-window -v -t "${TMUX_SESSION_NAME}:ServiceLogs.3"
 
-    # Start services in their respective panes (following Docker's pane assignment logic)
-    # ServiceLogs.0: Master
-    # ServiceLogs.3: Worker1 (WorkerServer 0)
-    # ServiceLogs.2: Worker2 (WorkerServer 1)
-    # ServiceLogs.4: Worker3 (WorkerServer 2)
-    # ServiceLogs.1: Reducer1 (ReducerServer 0)
-    # ServiceLogs.5: Reducer2 (ReducerServer 1)
-    tmux send-keys -t "${TMUX_SESSION_NAME}:ServiceLogs.0" "cd '$PROJECT_ROOT_DIR' ; echo 'Starting Master Server (ServiceLogs.0)...'; java -cp '$backend_cp' master.MasterServer" C-m
-    tmux send-keys -t "${TMUX_SESSION_NAME}:ServiceLogs.3" "cd '$PROJECT_ROOT_DIR' ; echo 'Starting Worker 0 (ServiceLogs.3)...'; java -cp '$backend_cp' worker.WorkerServer 0" C-m
-    tmux send-keys -t "${TMUX_SESSION_NAME}:ServiceLogs.2" "cd '$PROJECT_ROOT_DIR' ; echo 'Starting Worker 1 (ServiceLogs.2)...'; java -cp '$backend_cp' worker.WorkerServer 1" C-m
-    tmux send-keys -t "${TMUX_SESSION_NAME}:ServiceLogs.4" "cd '$PROJECT_ROOT_DIR' ; echo 'Starting Worker 2 (ServiceLogs.4)...'; java -cp '$backend_cp' worker.WorkerServer 2" C-m
-    tmux send-keys -t "${TMUX_SESSION_NAME}:ServiceLogs.1" "cd '$PROJECT_ROOT_DIR' ; echo 'Starting Reducer 0 (ServiceLogs.1)...'; java -cp '$backend_cp' reducer.ReducerServer 0" C-m
-    tmux send-keys -t "${TMUX_SESSION_NAME}:ServiceLogs.5" "cd '$PROJECT_ROOT_DIR' ; echo 'Starting Reducer 1 (ServiceLogs.5)...'; java -cp '$backend_cp' reducer.ReducerServer 1" C-m
+    # Start services in panes
+    tmux send-keys -t "${TMUX_SESSION_NAME}:ServiceLogs.0" "cd '$PROJECT_ROOT_DIR' && echo 'Starting Master Server...' && java -cp '$backend_cp' master.MasterServer" C-m
+    tmux send-keys -t "${TMUX_SESSION_NAME}:ServiceLogs.1" "cd '$PROJECT_ROOT_DIR' && echo 'Starting Worker 0...' && java -cp '$backend_cp' worker.WorkerServer 0" C-m
+    tmux send-keys -t "${TMUX_SESSION_NAME}:ServiceLogs.2" "cd '$PROJECT_ROOT_DIR' && echo 'Starting Worker 1...' && java -cp '$backend_cp' worker.WorkerServer 1" C-m
+    tmux send-keys -t "${TMUX_SESSION_NAME}:ServiceLogs.3" "cd '$PROJECT_ROOT_DIR' && echo 'Starting Worker 2...' && java -cp '$backend_cp' worker.WorkerServer 2" C-m
+    tmux send-keys -t "${TMUX_SESSION_NAME}:ServiceLogs.4" "cd '$PROJECT_ROOT_DIR' && echo 'Starting Reducer 0...' && java -cp '$backend_cp' reducer.ReducerServer 0" C-m
+    tmux send-keys -t "${TMUX_SESSION_NAME}:ServiceLogs.5" "cd '$PROJECT_ROOT_DIR' && echo 'Starting Reducer 1...' && java -cp '$backend_cp' reducer.ReducerServer 1" C-m
 
-    tmux select-layout -t "${TMUX_SESSION_NAME}:ServiceLogs" tiled 
+    # Wait for services to start
+    echo -e "${BLUE}Waiting for services to start...${NC}"
+    sleep 5
 
-    # Wait a bit for services to start
-    sleep 5 # Keep sleep as it was in original local setup and docker setup has wait_for_services
-    
-    # Start clients in the "Clients" window
-    tmux send-keys -t "${TMUX_SESSION_NAME}:Clients.0" "cd '$PROJECT_ROOT_DIR' ; echo 'Dummy Client (Clients.0)...'; java -cp '$dummy_client_cp' DummyClient" C-m
-    tmux send-keys -t "${TMUX_SESSION_NAME}:Clients.1" "cd '$PROJECT_ROOT_DIR' ; echo 'Manager Console (Clients.1)...'; java -cp '$manager_console_cp' ManagerConsole" C-m
+    # Create Clients window
+    tmux new-window -t "${TMUX_SESSION_NAME}" -n "Clients"
+    tmux split-window -h -t "${TMUX_SESSION_NAME}:Clients"
 
-    # Select the "Clients" window and first pane by default, like docker setup
+    # Start client applications
+    tmux send-keys -t "${TMUX_SESSION_NAME}:Clients.0" "cd '$PROJECT_ROOT_DIR' && echo 'Dummy Client ready...' && java -cp '$dummy_client_cp' DummyClient" C-m
+    tmux send-keys -t "${TMUX_SESSION_NAME}:Clients.1" "cd '$PROJECT_ROOT_DIR' && echo 'Manager Console ready...' && java -cp '$manager_console_cp' ManagerConsole" C-m
+
+    # Set default window and pane
     tmux select-window -t "${TMUX_SESSION_NAME}:Clients"
     tmux select-pane -t "${TMUX_SESSION_NAME}:Clients.0"
 }
@@ -546,6 +591,12 @@ function stop_local_services_only() {
 function kill_tmux_session() {
     echo -e "${BLUE}Killing tmux session ${TMUX_SESSION_NAME}...${NC}"
     tmux kill-session -t "${TMUX_SESSION_NAME}" 2>/dev/null || echo -e "${YELLOW}No active tmux session ${TMUX_SESSION_NAME} found or already killed.${NC}"
+    
+    # Clean up temporary tmux config
+    if [ -n "${TMUX_TEMP_CONFIG:-}" ] && [ -f "${TMUX_TEMP_CONFIG}" ]; then
+        rm -f "${TMUX_TEMP_CONFIG}"
+        echo -e "${BLUE}Cleaned up temporary tmux config${NC}"
+    fi
 }
 
 function restart_services() {

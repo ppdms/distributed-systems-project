@@ -56,7 +56,7 @@
         android:id="@+id/btn_proceed_to_order"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Proceed to Order"
+        android:text="Review Cart"
         android:enabled="false"
         android:layout_marginBottom="8dp" />
 
@@ -64,7 +64,10 @@
         android:id="@+id/btn_submit_order"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Submit Order"
-        android:enabled="false" />
+        android:text="Place Order"
+        android:enabled="false"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        style="@style/Widget.AppCompat.Button.Colored" />
 
 </LinearLayout>

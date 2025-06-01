@@ -102,7 +102,17 @@ public class ReplicaManager {
      */
     public List<Integer> assignReplicas(String storeName) {
         if (storeReplicas.containsKey(storeName)) {
-            return storeReplicas.get(storeName);
+            List<Integer> existing = storeReplicas.get(storeName);
+            logger.info("Store '" + storeName + "' already has replicas: " + existing);
+            return existing;
+        }
+
+        List<Integer> healthyWorkers = getHealthyWorkers();
+        logger.info("Healthy workers available for store '" + storeName + "': " + healthyWorkers + " (total: " + workerCount + ")");
+        
+        if (healthyWorkers.isEmpty()) {
+            logger.severe("No healthy workers available for store '" + storeName + "' - cannot assign replicas!");
+            return new ArrayList<>();
         }
 
         List<Integer> assignedReplicas = selectReplicaWorkers(storeName);
@@ -231,13 +241,13 @@ public class ReplicaManager {
      * Mark a worker as healthy.
      */
     public void markWorkerHealthy(int workerId) {
-        boolean wasUnhealthy = !workerHealth.getOrDefault(workerId, false);
+        boolean wasUnhealthy = !workerHealth.getOrDefault(workerId, true);
         workerHealth.put(workerId, true);
         lastHealthCheck.put(workerId, System.currentTimeMillis());
 
         if (wasUnhealthy) {
-            logger.info("Worker " + workerId + " marked as healthy");
-            // Trigger replica rebalancing if needed
+            logger.info("Worker " + workerId + " marked as healthy - back online");
+            // Trigger replica rebalancing to potentially use this worker
             rebalanceReplicas();
         }
     }

@@ -35,35 +35,41 @@ public class ConfigManager {
     
         try {
             InputStream input = null;
+            String configSource = null;
 
             // Priority 1: External config file specified by environment variable
             if (configPath != null) {
                 input = new FileInputStream(configPath);
-                System.out.println("Loading configuration from: " + configPath);
+                configSource = "External config file: " + configPath;
             }
             // Priority 2: Docker-specific config if running in Docker
             else if ("docker".equalsIgnoreCase(deployment)) {
                 input = getClass().getClassLoader().getResourceAsStream("config-docker.properties");
-                System.out.println("Loading Docker configuration");
+                configSource = "Docker configuration (classpath): config-docker.properties";
             }
             // Priority 3: Local config file in current directory
             else {
                 // First try external file
                 try {
                     input = new FileInputStream("config-local.properties");
-                    System.out.println("Loading local configuration from file");
+                    configSource = "Local config file (filesystem): " + System.getProperty("user.dir") + "/config-local.properties";
                 } catch (IOException e) {
                     // Fall back to classpath resource
                     input = getClass().getClassLoader().getResourceAsStream("config-local.properties");
                     if (input == null) {
                         // Final fallback to default config
                         input = getClass().getClassLoader().getResourceAsStream(DEFAULT_CONFIG);
-                        System.out.println("Loading default configuration");
+                        configSource = "Default configuration (classpath): " + DEFAULT_CONFIG;
                     } else {
-                        System.out.println("Loading local configuration from classpath");
+                        configSource = "Local configuration (classpath): config-local.properties";
                     }
                 }
             }
+
+            System.out.println("========================================");
+            System.out.println("ConfigManager: Loading configuration from:");
+            System.out.println("  " + configSource);
+            System.out.println("========================================");
 
             if (input != null) {
                 props.load(input);

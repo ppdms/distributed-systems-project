@@ -21,6 +21,7 @@ public class DataStore {
     private final Map<String, Store> stores = new ConcurrentHashMap<>();
     private final Map<String, List<Product>> products = new ConcurrentHashMap<>();
     private final Map<String, List<Order>> orders = new ConcurrentHashMap<>();
+    private final Map<String, Object> storeLocks = new ConcurrentHashMap<>();
 
     /**
      * Add a store to the data store.
@@ -250,8 +251,34 @@ public class DataStore {
 
     /**
      * Process an order by checking product availability and updating quantities.
+     * Synchronized per store to prevent race conditions on inventory.
      */
-    public synchronized String processOrder(Order order) {
+    public String processOrder(Order order) {
+        // Synchronize on the store to prevent concurrent modifications
+        // while allowing orders for different stores to process in parallel
+        String storeId = order.getStoreId();
+        synchronized (getStoreLock(storeId)) {
+            try {
+                return processOrderInternal(order);
+            } catch (Exception e) {
+                System.err.println("Error processing order for store " + storeId + ": " + e.getMessage());
+                e.printStackTrace();
+                return "Internal error processing order: " + e.getMessage();
+            }
+        }
+    }
+    
+    /**
+     * Get a lock object for the specific store to enable per-store synchronization.
+     */
+    private Object getStoreLock(String storeId) {
+        return storeLocks.computeIfAbsent(storeId, k -> new Object());
+    }
+    
+    /**
+     * Internal order processing logic with inventory safety.
+     */
+    private String processOrderInternal(Order order) {
         String storeId = order.getStoreId();
 
         // Validate store exists

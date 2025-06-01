@@ -20,4 +20,12 @@
     <string name="store_details">Store Details</string>
     <string name="product_details">Product Details</string>
     <string name="no_stores_found">No stores found.</string>
+    
+    <!-- Price category array -->
+    <string-array name="price_categories">
+        <item>Select Price Category</item>
+        <item>$ (Low)</item>
+        <item>$$ (Medium)</item>
+        <item>$$$ (High)</item>
+    </string-array>
 </resources>

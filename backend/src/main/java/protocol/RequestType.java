@@ -31,7 +31,10 @@ public enum RequestType {
     
     // System operations
     HEALTH_CHECK("HEALTH_CHECK"),
-    STATUS("STATUS");
+    STATUS("STATUS"),
+    
+    // Image operations
+    GET_IMAGE("GET_IMAGE");
     
     private final String value;
     

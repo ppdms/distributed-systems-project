@@ -85,8 +85,8 @@ public class CartActivity extends AppCompatActivity {
 
         totalPrice.setText(String.format("Total: $%.2f (%d items)", total, itemCount));
 
-        // Enable/disable checkout button based on cart contents
-        checkoutButton.setEnabled(itemCount > 0);
+        // Keep button enabled so users can always return
+        checkoutButton.setEnabled(true);
     }
 
     /**
@@ -98,14 +98,8 @@ public class CartActivity extends AppCompatActivity {
         if (cartItems.isEmpty()) {
             Toast.makeText(this, "Your cart is empty!", Toast.LENGTH_SHORT).show();
         } else {
-            Toast.makeText(this, 
-                String.format("Proceeding to checkout - %d items, Total: $%.2f", 
-                    cartManager.getTotalItemCount(), 
-                    cartManager.getTotalPrice()), 
-                Toast.LENGTH_LONG).show();
-
-            Intent intent = new Intent(this, PurchaseActivity.class);
-            startActivity(intent);
+            // Return to PurchaseActivity to place order
+            finish(); // This will return to PurchaseActivity
         }
     }
 }

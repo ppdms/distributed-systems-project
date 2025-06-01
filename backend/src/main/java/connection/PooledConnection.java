@@ -75,11 +75,10 @@ public class PooledConnection implements AutoCloseable {
             return false;
         }
 
-        // Test the socket
+        // Test the socket - avoid sendUrgentData as it corrupts ObjectInputStream
         try {
-            socket.sendUrgentData(0xFF);
-            return true;
-        } catch (IOException e) {
+            return !socket.isClosed() && socket.isConnected();
+        } catch (Exception e) {
             return false;
         }
     }

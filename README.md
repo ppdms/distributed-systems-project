@@ -237,8 +237,4 @@ Open the `android-client` project in Android Studio and run the application on a
 
 ## Contributing
 
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Test with both deployment modes
-5. Submit a pull request
+Contributions are welcome! Please feel free to fork the repository and submit a pull request.

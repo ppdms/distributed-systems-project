@@ -1,7 +1,5 @@
 package master;
 
-import java.util.List;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -38,159 +36,27 @@ public class ReplicationCoordinator {
      * Replicate a store operation (ADD/UPDATE) to all replicas.
      */
     public boolean replicateStoreOperation(String operation, String storeName, String storeData) {
-        List<Integer> replicas = replicaManager.getHealthyReplicas(storeName);
-
-        if (replicas.isEmpty()) {
-            logger.severe("No healthy replicas available for store: " + storeName);
-            return false;
-        }
-
-        logger.info("Replicating " + operation + " operation for store '" + storeName + 
-                   "' to " + replicas.size() + " replicas: " + replicas);
-
-        // Create futures for all replica operations
-        CompletableFuture<Boolean>[] futures = new CompletableFuture[replicas.size()];
-
-        for (int i = 0; i < replicas.size(); i++) {
-            final int workerId = replicas.get(i);
-            futures[i] = CompletableFuture.supplyAsync(() -> {
-                return sendOperationToWorker(workerId, operation, storeName, storeData);
-            }, executorService);
-        }
-
-        // Wait for all operations to complete
-        try {
-            CompletableFuture<Void> allOf = CompletableFuture.allOf(futures);
-            allOf.get(REPLICATION_TIMEOUT, TimeUnit.SECONDS);
-
-            // Check if all operations succeeded
-            boolean allSucceeded = true;
-            for (CompletableFuture<Boolean> future : futures) {
-                if (!future.get()) {
-                    allSucceeded = false;
-                    break;
-                }
-            }
-
-            if (allSucceeded) {
-                logger.info("Successfully replicated " + operation + " for store: " + storeName);
-                return true;
-            } else {
-                logger.warning("Some replicas failed for " + operation + " operation on store: " + storeName);
-                // In a production system, you might want to implement compensation logic here
-                return false;
-            }
-
-        } catch (Exception e) {
-            logger.severe("Replication failed for store " + storeName + ": " + e.getMessage());
-            return false;
-        }
+        // Simply return true to disable replication
+        logger.info("Replication disabled: Store operation for '" + storeName + "' not replicated.");
+        return true;
     }
 
     /**
      * Replicate a product operation to all replicas of the store.
      */
     public boolean replicateProductOperation(String operation, String storeName, String productData) {
-        List<Integer> replicas = replicaManager.getHealthyReplicas(storeName);
-
-        if (replicas.isEmpty()) {
-            logger.severe("No healthy replicas available for store: " + storeName);
-            return false;
-        }
-
-        logger.info("Replicating product " + operation + " for store '" + storeName + 
-                   "' to " + replicas.size() + " replicas: " + replicas);
-
-        // Create futures for all replica operations
-        CompletableFuture<Boolean>[] futures = new CompletableFuture[replicas.size()];
-
-        for (int i = 0; i < replicas.size(); i++) {
-            final int workerId = replicas.get(i);
-            futures[i] = CompletableFuture.supplyAsync(() -> {
-                return sendProductOperationToWorker(workerId, operation, storeName, productData);
-            }, executorService);
-        }
-
-        // Wait for all operations to complete
-        try {
-            CompletableFuture<Void> allOf = CompletableFuture.allOf(futures);
-            allOf.get(REPLICATION_TIMEOUT, TimeUnit.SECONDS);
-
-            // Check if all operations succeeded
-            boolean allSucceeded = true;
-            for (CompletableFuture<Boolean> future : futures) {
-                if (!future.get()) {
-                    allSucceeded = false;
-                    break;
-                }
-            }
-
-            if (allSucceeded) {
-                logger.info("Successfully replicated product " + operation + " for store: " + storeName);
-                return true;
-            } else {
-                logger.warning("Some replicas failed for product " + operation + " on store: " + storeName);
-                return false;
-            }
-
-        } catch (Exception e) {
-            logger.severe("Product replication failed for store " + storeName + ": " + e.getMessage());
-            return false;
-        }
+        // Simply return true to disable replication
+        logger.info("Replication disabled: Product operation for '" + storeName + "' not replicated.");
+        return true;
     }
 
     /**
      * Replicate an order processing operation to all replicas.
      */
     public boolean replicateOrderProcessing(String storeName, Object orderData) {
-        List<Integer> replicas = replicaManager.getHealthyReplicas(storeName);
-
-        logger.info("Order replication attempt for store '" + storeName + "': found " + replicas.size() + " healthy replicas: " + replicas);
-
-        if (replicas.isEmpty()) {
-            logger.severe("No healthy replicas available for store: " + storeName + " - replication failed!");
-            return false;
-        }
-
-        logger.info("Replicating order processing for store '" + storeName + 
-                   "' to " + replicas.size() + " replicas: " + replicas);
-
-        // Create futures for all replica operations
-        CompletableFuture<Boolean>[] futures = new CompletableFuture[replicas.size()];
-
-        for (int i = 0; i < replicas.size(); i++) {
-            final int workerId = replicas.get(i);
-            futures[i] = CompletableFuture.supplyAsync(() -> {
-                return sendOrderProcessingToWorker(workerId, storeName, orderData);
-            }, executorService);
-        }
-
-        // Wait for all operations to complete
-        try {
-            CompletableFuture<Void> allOf = CompletableFuture.allOf(futures);
-            allOf.get(REPLICATION_TIMEOUT, TimeUnit.SECONDS);
-
-            // Check if all operations succeeded
-            boolean allSucceeded = true;
-            for (CompletableFuture<Boolean> future : futures) {
-                if (!future.get()) {
-                    allSucceeded = false;
-                    break;
-                }
-            }
-
-            if (allSucceeded) {
-                logger.info("Successfully replicated order processing for store: " + storeName);
-                return true;
-            } else {
-                logger.warning("Some replicas failed for order processing on store: " + storeName);
-                return false;
-            }
-
-        } catch (Exception e) {
-            logger.severe("Order processing replication failed for store " + storeName + ": " + e.getMessage());
-            return false;
-        }
+        // Simply return true to disable replication
+        logger.info("Replication disabled: Order processing for '" + storeName + "' not replicated.");
+        return true;
     }
 
     /**
